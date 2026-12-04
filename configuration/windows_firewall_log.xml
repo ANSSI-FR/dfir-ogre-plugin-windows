@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<plugin parser="WindowsFirewallLog" file_encoding="UTF_8">
+  <mapping data_type="windows_firewall_event">
+    <name>Windows Firewall Text Logs</name>
+    <description>Each row represents one Windows Firewall text log event. Local timestamps are preserved as written. Timeline entries use UTC when the source provides it or when firewall_timezone specifies an unambiguous IANA time zone.</description>
+    <short_description>Shows Windows Firewall actions, protocols, endpoints, and timestamps.</short_description>
+    <category>Logs</category>
+    <default_parser value="Ignore" />
+    <default_date_pattern value="iso" />
+    <timeline>
+      <timeline_type value="Standard" />
+      <description include_field_name="true" field_separator=" - ">
+        <output_name value="action" />
+        <output_name value="protocol" />
+        <output_name value="source_ip" />
+        <output_name value="destination_ip" />
+      </description>
+    </timeline>
+    <fields>
+      <field input="event_time" parser="DateTime" qualifier="TIMESTAMP" display_name="Windows Firewall event" description="Event timestamp converted to UTC when the source time zone is known" />
+      <field input="event_time_raw" parser="String" description="Original date and time columns" />
+      <field input="line_number" parser="Int" description="One-based source line number" />
+      <field input="action" parser="String" description="Firewall action as logged" />
+      <field input="protocol" parser="String" description="Network protocol as logged" />
+      <field input="source_ip" parser="String" qualifier="IP_ADDRESS" description="Source IP address" />
+      <field input="destination_ip" parser="String" qualifier="IP_ADDRESS" description="Destination IP address" />
+      <field input="source_port" parser="Int" description="Source port" />
+      <field input="destination_port" parser="Int" description="Destination port" />
+      <field input="direction" parser="String" description="Direction from the log path column" />
+      <array>
+        <object input="additional_fields" description="Other columns or values kept as source text">
+          <field input="name" parser="String" description="Name from the Fields header" />
+          <field input="value" parser="String" description="Text value of the column" />
+        </object>
+      </array>
+    </fields>
+  </mapping>
+</plugin>

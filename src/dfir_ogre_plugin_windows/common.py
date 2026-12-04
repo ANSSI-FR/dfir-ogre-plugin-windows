@@ -136,6 +136,18 @@ class AmcacheSha1Parser(AbstractParser):
         return []
 
 
+def unambiguous_utc(local: datetime | None, tz: tzinfo | None) -> datetime | None:
+    if local is None or tz is None:
+        return None
+    first = local.replace(tzinfo=tz, fold=0)
+    if first.utcoffset() != first.replace(fold=1).utcoffset():
+        return None
+    try:
+        return first.astimezone(timezone.utc)
+    except OverflowError:
+        return None
+
+
 def filetime_to_utc(filetime: int) -> datetime:
     """
     Converts a Windows filetime number to a Python datetime. The new

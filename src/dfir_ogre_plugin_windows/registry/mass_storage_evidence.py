@@ -20,8 +20,8 @@ from dfir_ogre_common import (
     RunReport,
 )
 
-from ..common import value
-from ..setupapi import iter_device_installs, unambiguous_utc
+from ..common import unambiguous_utc, value
+from ..setupapi import iter_device_installs
 from ..system_timezone import entry_snapshot, entry_source_basename
 from .mass_storage import iter_mounted_devices, usbstor_instance_id
 

@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<plugin parser="IisW3CLog" file_encoding="UTF_8">
+  <mapping data_type="iis_w3c_request">
+    <name>IIS W3C Requests</name>
+    <description>Each row represents one IIS W3C request. The active Fields header defines the columns. Timestamps use UTC, and extra fields retain their original column names and text values.</description>
+    <short_description>Shows IIS W3C requests with UTC timestamps, status, client address, URI, and duration.</short_description>
+    <category>Logs</category>
+    <default_parser value="Ignore" />
+    <default_date_pattern value="iso" />
+    <timeline>
+      <timeline_type value="Standard" />
+      <description include_field_name="true" field_separator=" - ">
+        <output_name value="method" />
+        <output_name value="uri_stem" />
+        <output_name value="status_code" />
+        <output_name value="client_ip" />
+      </description>
+    </timeline>
+    <fields>
+      <field input="event_time" parser="DateTime" qualifier="TIMESTAMP" display_name="IIS request" description="UTC timestamp of the request" />
+      <field input="event_time_raw" parser="String" description="Original date and time columns" />
+      <field input="line_number" parser="Int" description="One-based source line number" />
+      <field input="client_ip" parser="String" qualifier="IP_ADDRESS" description="Client IP address" />
+      <field input="method" parser="String" description="HTTP request method" />
+      <field input="uri_stem" parser="String" description="Request URI path" />
+      <field input="uri_query" parser="String" description="Request query string as logged" />
+      <field input="username" parser="String" qualifier="USER_NAME" description="Authenticated user recorded by IIS" />
+      <field input="server_ip" parser="String" qualifier="IP_ADDRESS" description="Server IP address" />
+      <field input="server_port" parser="Int" description="Server port" />
+      <field input="status_code" parser="Int" description="HTTP response status" />
+      <field input="substatus_code" parser="Int" description="IIS response substatus" />
+      <field input="win32_status" parser="Int" description="Windows status code" />
+      <field input="time_taken_ms" parser="Int" description="Request duration in milliseconds" />
+      <array>
+        <object input="additional_fields" description="Other columns or values kept as source text">
+          <field input="name" parser="String" description="Name from the Fields header" />
+          <field input="value" parser="String" description="Text value of the column" />
+        </object>
+      </array>
+    </fields>
+  </mapping>
+</plugin>

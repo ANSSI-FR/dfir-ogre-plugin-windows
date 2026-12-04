@@ -4,7 +4,7 @@ import codecs
 import re
 from collections.abc import Iterator
 from dataclasses import dataclass, field
-from datetime import datetime, timezone, tzinfo
+from datetime import datetime
 from io import TextIOWrapper
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
@@ -19,7 +19,7 @@ from dfir_ogre_common import (
     RunReport,
 )
 
-from .common import value
+from .common import unambiguous_utc, value
 
 _HEADER = re.compile(r"^>>>\s+\[(.+)\]$")
 _DEVICE_OPERATION = re.compile(
@@ -72,19 +72,6 @@ def _section_time(raw: str | None) -> datetime | None:
     try:
         return datetime.fromisoformat(timestamp)
     except ValueError:
-        return None
-
-
-def unambiguous_utc(local: datetime | None, tz: tzinfo | None) -> datetime | None:
-    if local is None or tz is None:
-        return None
-    first = local.replace(tzinfo=tz, fold=0)
-    second = first.replace(fold=1)
-    if first.utcoffset() != second.utcoffset():
-        return None
-    try:
-        return first.astimezone(timezone.utc)
-    except OverflowError:
         return None
 
 
