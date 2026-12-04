@@ -92,7 +92,7 @@ def role_entry(name):
 
 
 class TestUserAccessLogging(TestCase):
-    def parse(self, *sources):
+    def parse(self, *sources, recovered_indexes=()):
         with TemporaryDirectory() as temporary:
             folder = Path(temporary)
             config = RunConfiguration(
@@ -105,12 +105,21 @@ class TestUserAccessLogging(TestCase):
             databases = {}
             for index, (original, archive, vss, tables) in enumerate(sources):
                 path = folder / f"extracted_{index}.data"
+                entry_config = config
+                if index in recovered_indexes:
+                    path = folder / f"recovered_{index}" / path.name
+                    path.parent.mkdir()
+                    entry_config = RunConfiguration(
+                        config.output,
+                        False,
+                        {"ese_source_directory": str(folder)},
+                    )
                 path.touch()
                 metadata = Metadata("server")
                 metadata.original_filename = original
                 metadata.archive = archive
                 metadata.vss = vss
-                entries.append(BatchEntry(str(path), config, metadata))
+                entries.append(BatchEntry(str(path), entry_config, metadata))
                 databases[str(path)] = tables
 
             with patch("pyesedb.file", side_effect=lambda: EseFile(databases)):
@@ -229,6 +238,19 @@ class TestUserAccessLogging(TestCase):
                     [("2024-02-29", 3)],
                 )
                 self.assertNotIn("role_description", rows[0])
+
+    def test_recovered_copy_uses_the_collected_identity_database(self):
+        rows = self.parse(
+            (SUM + r"\Current.mdb", "first.7z", None, {"CLIENTS": EseTable(client())}),
+            (
+                SUM + r"\SystemIdentity.mdb",
+                "first.7z",
+                None,
+                {"ROLE_IDS": role_entry("Collected role")},
+            ),
+            recovered_indexes=(0,),
+        )
+        self.assertEqual([row["role_description"] for row in rows], ["Collected role"])
 
     def test_unresolved_calendar_keeps_the_access_bucket(self):
         rows = self.parse(

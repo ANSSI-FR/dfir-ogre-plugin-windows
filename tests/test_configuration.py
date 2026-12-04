@@ -9,6 +9,27 @@ from . import CONF_FOLDER
 
 
 class ConfigurationTest(TestCase):
+    def test_registered_ese_plugins_declare_transaction_log_bases(self):
+        descriptions = (
+            parser().description()
+            for base in (OgrePlugin, OgreBatchedPlugin)
+            for parser in base.__subclasses__()
+        )
+        log_bases = {
+            desc.get_command(): getattr(desc, "ese_log_base", None)
+            for desc in descriptions
+        }
+        for command, log_base in (
+            ("BitsQueue", "edb"),
+            ("Srum", "sru"),
+            ("IeWebCache", "V01"),
+            ("UserAccessLogging", "Svc"),
+            ("HiveKey", None),
+            ("Lnk", None),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(log_base, log_bases[command])
+
     def test_registered_plugins_declare_recovered_registry_support(self):
         descriptions = (
             parser().description()
