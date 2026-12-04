@@ -54,6 +54,7 @@ class RegMassStorageEvidence(OgreBatchedPlugin):
         return PluginDescription(
             "RegMassStorageEvidence",
             "Collect MassStorage evidence from MountPoints2, ReadyBoost and SetupAPI",
+            accepts_recovered_registry=True,
         )
 
     def parse(self, input_files: list[BatchEntry], plugin_file: str) -> RunReport:

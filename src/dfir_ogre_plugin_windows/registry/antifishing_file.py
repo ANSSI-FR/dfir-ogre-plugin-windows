@@ -27,6 +27,7 @@ class RegAntifishingFile(OgrePlugin):
         return PluginDescription(
             "RegAntifishingFile",
             "(no test data) Get IE antiphishing values for each user.",
+            accepts_recovered_registry=True,
         )
 
     def parse(

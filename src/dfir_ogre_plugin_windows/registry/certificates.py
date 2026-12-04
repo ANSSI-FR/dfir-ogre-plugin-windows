@@ -28,6 +28,7 @@ class RegSystemCertificates(OgrePlugin):
         return PluginDescription(
             "RegSystemCertificates",
             "Get system wide X509 certificates from Software hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(
@@ -64,6 +65,7 @@ class RegUserCertificates(OgrePlugin):
         return PluginDescription(
             "RegUserCertificates",
             "(no test data) Get X509 certificates from NTUser.dat hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

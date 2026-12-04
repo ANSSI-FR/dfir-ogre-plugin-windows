@@ -40,6 +40,7 @@ class RegUserProfile(OgrePlugin):
         return PluginDescription(
             "RegUserProfile",
             "List logged-on user profiles from Software hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

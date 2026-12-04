@@ -24,6 +24,7 @@ class RegAcMru(OgrePlugin):
         return PluginDescription(
             "RegAcMru",
             "Get Windows XP Search Assistant history from NTUSER.DAT",
+            accepts_recovered_registry=True,
         )
 
     def parse(

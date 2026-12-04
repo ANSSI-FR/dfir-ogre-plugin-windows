@@ -26,6 +26,7 @@ class RegServicesControlSet(OgrePlugin):
         return PluginDescription(
             "RegServicesControlSet",
             "Retrieve the services from the System hive control set",
+            accepts_recovered_registry=True,
         )
 
     def parse(

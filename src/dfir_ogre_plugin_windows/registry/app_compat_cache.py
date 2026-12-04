@@ -35,6 +35,7 @@ class RegAppCompatCache(OgrePlugin):
         return PluginDescription(
             "RegAppCompatCache",
             "Get the Application Compatibility cache from System hive",
+            accepts_recovered_registry=True,
         )
 
     @staticmethod

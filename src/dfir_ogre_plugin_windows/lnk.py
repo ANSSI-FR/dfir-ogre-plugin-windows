@@ -121,7 +121,11 @@ class Lnk(OgrePlugin):
 
 class LnkBatched(OgreBatchedPlugin):
     def description(self) -> PluginDescription:
-        return PluginDescription("LnkBatched", "Windows Lnk Batch parser")
+        return PluginDescription(
+            "LnkBatched",
+            "Windows Lnk Batch parser",
+            accepts_recovered_registry=True,
+        )
 
     def parse(
         self,

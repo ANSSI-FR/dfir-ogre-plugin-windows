@@ -24,6 +24,7 @@ class RegMuiCache(OgrePlugin):
         return PluginDescription(
             "RegMuiCache",
             "Get MUI cache for each user from UsrClass hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

@@ -50,6 +50,7 @@ class RegExplorerSearchHistory(OgrePlugin):
             "RegExplorerSearchHistory",
             "Get Windows 7 and later Explorer search history from "
             "WordWheelQuery in NTUSER.DAT",
+            accepts_recovered_registry=True,
         )
 
     def parse(

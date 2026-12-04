@@ -26,6 +26,7 @@ class RegAmCacheProgram(OgrePlugin):
         return PluginDescription(
             "RegAmCacheProgram",
             "Retrieve programs from the AmCache hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

@@ -25,6 +25,7 @@ class RegAmCacheDriver(OgrePlugin):
         return PluginDescription(
             "RegAmCacheDriver",
             "Retrieve drivers from the AmCache hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

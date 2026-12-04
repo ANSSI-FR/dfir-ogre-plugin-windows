@@ -24,6 +24,7 @@ class RegNetworkConfig(OgrePlugin):
         return PluginDescription(
             "RegNetworkConfig",
             "Network configuration (mostly ip addresses) of the computer, from System hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

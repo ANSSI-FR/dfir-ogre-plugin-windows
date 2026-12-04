@@ -32,6 +32,7 @@ class RegSystemInfo(OgreBatchedPlugin):
         return PluginDescription(
             "RegSystemInfo",
             "Get system info from the SYSTEM and SOFWARE hives",
+            accepts_recovered_registry=True,
         )
 
     def parse(

@@ -25,6 +25,7 @@ class RegSIPP(OgrePlugin):
         return PluginDescription(
             "RegSIPP",
             "List Subject Interface Package from Software Hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

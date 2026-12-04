@@ -63,6 +63,7 @@ class RegAutorunsSystem(OgrePlugin):
         return PluginDescription(
             "RegAutorunsSystem",
             "Extract Persistence mechanisms from the System Registry",
+            accepts_recovered_registry=True,
         )
 
     def parse(
@@ -140,6 +141,7 @@ class RegAutorunsSoftware(OgrePlugin):
         return PluginDescription(
             "RegAutorunsSoftware",
             "Extract Persistence mechanisms from the Software Registry",
+            accepts_recovered_registry=True,
         )
 
     def parse(
@@ -218,6 +220,7 @@ class RegAutorunsUser(OgrePlugin):
         return PluginDescription(
             "RegAutorunsUser",
             "Extract Persistence mechanisms from the User Registry",
+            accepts_recovered_registry=True,
         )
 
     def parse(

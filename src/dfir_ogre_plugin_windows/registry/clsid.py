@@ -24,6 +24,7 @@ class RegClsIdIUser(OgrePlugin):
         return PluginDescription(
             "RegClsIdIUser",
             "List every user's class ids, from UsrClass hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(
@@ -59,6 +60,7 @@ class RegClsIdSoftware(OgrePlugin):
         return PluginDescription(
             "RegClsIdSoftware",
             "Machine-wide CLSID registrations, from Software hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

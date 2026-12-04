@@ -31,6 +31,7 @@ class RegAmCacheFile(OgrePlugin):
         return PluginDescription(
             "RegAmCacheFile",
             "Retrieve files from the AmCache hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

@@ -75,6 +75,7 @@ class RegScheduledTask(OgreBatchedPlugin):
         return PluginDescription(
             "RegScheduledTask",
             "Get scheduled tasks from the Software hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

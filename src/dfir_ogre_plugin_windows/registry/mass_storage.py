@@ -46,6 +46,7 @@ class RegMassStorageSystem(OgrePlugin):
         return PluginDescription(
             "RegMassStorageSystem",
             "List every mass storage devices (USB keys, ...) ever connected, using the System hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

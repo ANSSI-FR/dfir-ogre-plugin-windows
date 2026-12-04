@@ -25,6 +25,7 @@ class RegShimDb(OgrePlugin):
         return PluginDescription(
             "RegShimDb",
             "Extract the shim database from Software hive ",
+            accepts_recovered_registry=True,
         )
 
     def parse(

@@ -9,6 +9,30 @@ from . import CONF_FOLDER
 
 
 class ConfigurationTest(TestCase):
+    def test_registered_plugins_declare_recovered_registry_support(self):
+        descriptions = (
+            parser().description()
+            for base in (OgrePlugin, OgreBatchedPlugin)
+            for parser in base.__subclasses__()
+        )
+        supports_replay = {
+            desc.get_command(): getattr(desc, "accepts_recovered_registry", False)
+            for desc in descriptions
+        }
+        for command in (
+            "HiveKey",
+            "RegMassStorageEvidence",
+            "RegScheduledTask",
+            "RegShellBag",
+            "LnkBatched",
+        ):
+            with self.subTest(command=command):
+                self.assertIs(supports_replay[command], True)
+
+        for command in ("Lnk", "Regexp"):
+            with self.subTest(command=command):
+                self.assertIs(supports_replay[command], False)
+
     def test_all_configuration_parsers_are_registered(self):
         registered = {
             parser().description().get_command()

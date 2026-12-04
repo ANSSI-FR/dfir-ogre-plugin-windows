@@ -42,6 +42,7 @@ class RegShellBag(OgreBatchedPlugin):
         return PluginDescription(
             "RegShellBag",
             "Get shellbags (browsed directories) from the UsrClass hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

@@ -24,6 +24,7 @@ class RegPendingRename(OgrePlugin):
         return PluginDescription(
             "RegPendingRename",
             "List pending file rename operations that will take place at next reboot, from System hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

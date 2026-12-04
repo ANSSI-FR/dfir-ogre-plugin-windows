@@ -14,6 +14,7 @@ class HiveKeys(OgrePlugin):
         return PluginDescription(
             "HiveKey",
             "Extract Keys and Values from Windows Registry File",
+            accepts_recovered_registry=True,
         )
 
     def parse(

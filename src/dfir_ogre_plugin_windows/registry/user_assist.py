@@ -28,6 +28,7 @@ class RegUserAssist(OgrePlugin):
         return PluginDescription(
             "RegUserAssist",
             "Get UserAssist entries from NTUser hive ",
+            accepts_recovered_registry=True,
         )
 
     def parse(

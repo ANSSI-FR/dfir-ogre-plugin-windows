@@ -26,6 +26,7 @@ class RegRecentApp(OgrePlugin):
             "RegRecentApp",
             "Get applications and files recorded by Windows 10 RecentApps "
             "(introduced in 1607 and removed in 1709) from NTUSER.DAT",
+            accepts_recovered_registry=True,
         )
 
     def parse(

@@ -27,6 +27,7 @@ class RegBamDam(OgrePlugin):
         return PluginDescription(
             "RegBamDam",
             "Get informations about Activity Moderator(BAM/DAM), from System hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(

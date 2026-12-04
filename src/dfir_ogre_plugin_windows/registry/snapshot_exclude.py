@@ -24,6 +24,7 @@ class RegSnapExclude(OgrePlugin):
         return PluginDescription(
             "RegSnapExclude",
             "Extract the list of files excluded from VSS and backup operations, from System hive",
+            accepts_recovered_registry=True,
         )
 
     def parse(
