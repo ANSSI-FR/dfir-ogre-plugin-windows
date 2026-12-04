@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<plugin parser="DefenderMPLog" file_encoding="UTF_8">
+  <mapping data_type="defender_mplog">
+    <name>Microsoft Defender MPLog</name>
+    <description>Each row represents a Microsoft Defender log entry with its original message and source line. Recognized entries may include scan, detection, remediation, exclusion, or telemetry details.</description>
+    <short_description>Shows Microsoft Defender activity recorded in MPLog files.</short_description>
+    <category>Logs</category>
+    <default_parser value="Ignore" />
+    <default_date_pattern value="iso" />
+    <timeline>
+      <timeline_type value="Standard" />
+      <description>
+        <output_name value="event_type" />
+        <output_name value="resource_path" />
+      </description>
+    </timeline>
+    <fields>
+      <field input="event_type" parser="String" description="Log entry category" />
+      <field input="event_time" parser="DateTime" qualifier="TIMESTAMP" display_name="Defender log event" description="Timestamp of a recognized log event with an explicit UTC offset" />
+      <field input="event_time_raw" parser="String" description="Timestamp text as recorded in the source" />
+      <field input="resource_path" parser="String" description="Resource path as recorded in the source" />
+      <field input="process_path" parser="String" description="Process image path or name as recorded in the source" />
+      <field input="threat_id" parser="String" description="Explicit threat identifier as recorded in the source" />
+      <field input="action" parser="String" description="Action as recorded in the source" />
+      <field input="result" parser="String" description="Status text or code as recorded in the source" />
+      <field input="line_start" parser="Int" description="One-based first physical line of the entry" />
+      <field input="message" parser="String" description="Original decoded log entry text" />
+    </fields>
+  </mapping>
+</plugin>

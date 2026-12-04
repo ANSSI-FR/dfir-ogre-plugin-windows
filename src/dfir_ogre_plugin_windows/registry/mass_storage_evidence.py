@@ -4,7 +4,6 @@ import re
 import struct
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timezone, tzinfo
 from pathlib import PureWindowsPath
 from typing import Iterator
 from uuid import UUID
@@ -22,7 +21,7 @@ from dfir_ogre_common import (
 )
 
 from ..common import value
-from ..setupapi import iter_device_installs
+from ..setupapi import iter_device_installs, unambiguous_utc
 from ..system_timezone import entry_snapshot, entry_source_basename
 from .mass_storage import iter_mounted_devices, usbstor_instance_id
 
@@ -258,16 +257,6 @@ def setupapi_records(
             "section_complete": section.exit_status is not None,
         }
         yield build_record(fields)
-
-
-def unambiguous_utc(local: datetime | None, tz: tzinfo | None) -> datetime | None:
-    if local is None or tz is None:
-        return None
-    first = local.replace(tzinfo=tz, fold=0)
-    second = first.replace(fold=1)
-    if first.utcoffset() != second.utcoffset():
-        return None
-    return first.astimezone(timezone.utc)
 
 
 def build_record(fields: dict) -> Record:

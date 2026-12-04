@@ -1,0 +1,28 @@
+[Device Install Log]
+[BeginLog]
+>>>  [Device Install (Hardware initiated) - USB\VID_1234&PID_5678\Sample]
+>>>  Section start 2024/01/02 12:00:00.001
+     dvi:      {Build Driver List} 12:00:00.010
+     dvi:           Created Driver Node:
+     dvi:                InfName - C:\Windows\INF\candidate.inf
+     dvi:                DevDesc - Candidate driver
+     dvi:      {Build Driver List - exit(0x00000000)} 12:00:00.019
+     dvi:      {Select Best Driver}
+     dvi:           Selected Driver:
+     dvi:                Description - Example USB Storage Device
+     dvi:                InfFile     - C:\Windows\INF\example.inf
+     dvi:                Section     - Example_Install
+     dvi:      {Select Best Driver - exit(0x00000000)} 12:00:00.036
+     >>>  [Device Install - USB\VID_0000&PID_0000\Nested]
+     >>>  Section start 2024/01/02 12:00:00.100
+     <<<  Section end 2024/01/02 12:00:00.101
+     <<<  [Exit status: SUCCESS]
+!!!  ndv:      Installing device failed. Error = 0xe0000203
+<<<  Section end 2024/01/02 12:00:01.100
+<<<  [Exit status: FAILURE(0xe0000203)]
+
+>>>  [Device Install - USB\VID_1234&PID_5678\Incomplete]
+>>>  Section start 2024/10/27 02:30:00.000
+     dvi:      {Build Driver List} 02:30:00.010
+     dvi:           Created Driver Node:
+     dvi:                InfName - C:\Windows\INF\candidate.inf

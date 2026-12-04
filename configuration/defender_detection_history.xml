@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<plugin parser="DefenderDetectionHistory" file_encoding="UTF_8">
+  <mapping data_type="defender_detection_history">
+    <name>Microsoft Defender Detection History</name>
+    <description>Each row represents one threat record from Microsoft Defender DetectionHistory. The record identifies the threat, affected resources, and remediation status. When present, the initial detection time is emitted on the timeline.</description>
+    <short_description>Shows Microsoft Defender threat detections and affected resources.</short_description>
+    <category>Logs</category>
+    <default_parser value="Ignore" />
+    <default_date_pattern value="iso" />
+
+    <timeline>
+      <timeline_type value="Standard" />
+      <description>
+        <output_name value="threat_name" />
+      </description>
+    </timeline>
+
+    <fields>
+      <field input="detection_id" parser="String" description="Identifier of the detection" />
+      <field input="threat_name" parser="String" description="Threat name assigned by Defender" />
+      <array>
+        <object input="resources" description="Resources associated with the detection">
+          <field input="type" parser="String" description="Defender resource type" />
+          <field input="location" parser="String" description="Path or other location of the resource" />
+        </object>
+      </array>
+      <field
+        input="detection_time"
+        parser="DateTime"
+        qualifier="DATE_CREATION"
+        display_name="initial threat detection"
+        description="Initial detection time recorded by Defender"
+      />
+      <field input="remediation_status" parser="Int" description="Defender ThreatStatusID code" />
+      <field input="format_version" parser="String" description="DetectionHistory format version recorded in the source" />
+    </fields>
+  </mapping>
+</plugin>

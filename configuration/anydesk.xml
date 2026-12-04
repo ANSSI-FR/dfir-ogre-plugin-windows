@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<plugin parser="AnyDeskLog" file_encoding="UTF_8">
+  <mapping data_type="anydesk_log">
+    <name>AnyDesk Logs</name>
+    <description>Shows connection requests, session diagnostics, and file transfer activity from AnyDesk traces. Connection and transfer summaries use UTC. Selected diagnostic messages retain the timestamp as written. Each record includes its source line.</description>
+    <short_description>Shows AnyDesk connections, session diagnostics, and file transfers.</short_description>
+    <category>Logs</category>
+    <default_parser value="Ignore" />
+    <default_date_pattern value="iso" />
+    <timeline>
+      <timeline_type value="Standard" />
+      <description include_field_name="true" field_separator=" - ">
+        <output_name value="event_type" />
+        <output_name value="direction" />
+        <output_name value="peer_id" />
+        <output_name value="file_path" />
+        <output_name value="status" />
+      </description>
+    </timeline>
+    <fields>
+      <field input="event_type" parser="String" description="Type of event represented by the source line" />
+      <field input="direction" parser="String" description="Connection or transfer direction from the local client's perspective" />
+      <field input="peer_id" parser="String" description="AnyDesk ID of the remote client" />
+      <field input="event_time" parser="DateTime" qualifier="TIMESTAMP" description="UTC timestamp from the connection or transfer summary" />
+      <field input="event_time_raw" parser="String" description="Timestamp as written in the trace" />
+      <field input="file_path" parser="String" qualifier="FILE_PATH" description="Name or path of the file as written in the transfer trace" />
+      <field input="status" parser="String" description="Recorded authentication method, outcome, or activity status" />
+      <field input="line_number" parser="Int" description="One-based physical line number" />
+      <field input="raw_line" parser="String" description="Original source line" />
+    </fields>
+  </mapping>
+</plugin>

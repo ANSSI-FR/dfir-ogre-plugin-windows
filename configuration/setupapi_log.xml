@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<plugin parser="SetupApiLog" file_encoding="UTF_8">
+  <mapping data_type="setupapi_installation">
+    <name>SetupAPI Installation</name>
+    <description>Each row represents a top-level section of a modern Windows SetupAPI device log, including failed and unfinished operations. The log records local times. Set setupapi_timezone to the verified IANA timezone of the source to emit unambiguous UTC dates.</description>
+    <short_description>Shows device and driver installation activity recorded by SetupAPI.</short_description>
+    <category>Logs</category>
+    <default_parser value="Ignore" />
+    <default_date_pattern value="iso" />
+    <timeline>
+      <timeline_type value="Standard" />
+      <description>
+        <output_name value="operation" />
+        <output_name value="device_instance_id" />
+        <output_name value="exit_status" />
+      </description>
+    </timeline>
+    <fields>
+      <field input="operation" parser="String" description="Operation from the section header" />
+      <field input="device_instance_id" parser="String" description="Plug and Play device instance identifier when recorded" />
+      <field input="inf_file" parser="String" description="Target or selected driver INF path when recorded" />
+      <field input="driver" parser="String" description="Selected driver description or driver node identifier" />
+      <field input="start_time_raw" parser="String" description="Original local start time" />
+      <field input="end_time_raw" parser="String" description="Original local end time" />
+      <field input="start_time" parser="DateTime" qualifier="TIMESTAMP" display_name="SetupAPI section started" />
+      <field input="end_time" parser="DateTime" qualifier="TIMESTAMP" display_name="SetupAPI section ended" />
+      <field input="exit_status" parser="String" description="Recorded section exit status" />
+      <field input="exit_code" parser="String" description="Hexadecimal code in the section exit status" />
+      <field input="section_complete" parser="Bool" description="A section exit status was recorded" />
+      <field input="line_start" parser="Int" description="One-based line number of the section header" />
+    </fields>
+  </mapping>
+</plugin>

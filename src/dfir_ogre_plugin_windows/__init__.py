@@ -5,9 +5,14 @@ from typing import List
 from dfir_ogre_common import OgrePlugin, PluginDescription
 
 from .activity_cache import ActivityCache as ActivityCache
+from .anydesk import AnyDeskLog as AnyDeskLog
 from .autoruns import Autoruns as Autoruns
 from .chrome_extension import ChromeExtension as ChromeExtension
 from .csv import Csv as Csv
+from .defender_detection_history import (
+    DefenderDetectionHistory as DefenderDetectionHistory,
+)
+from .defender_mplog import DefenderMPLog as DefenderMPLog
 from .evt import WinEvt as WinEvt
 from .evtx import Evtx as Evtx
 from .fastfind import FastFind as FastFind
@@ -64,7 +69,9 @@ from .registry.explorer_search_history import (
     RegExplorerSearchHistory as RegExplorerSearchHistory,
 )
 from .scheduled_task_file import ScheduledTaskFile as ScheduledTaskFile
+from .setupapi import SetupApiLog as SetupApiLog
 from .tcp_connection import TCPConn as TCPConn
+from .teamviewer import TeamViewerLog as TeamViewerLog
 from .sqlite import SQLite as SQLite
 from .srum import Srum as Srum
 from .system_info import SystemInfo as SystemInfo
