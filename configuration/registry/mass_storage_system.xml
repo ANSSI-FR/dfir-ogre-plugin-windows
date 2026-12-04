@@ -4,10 +4,10 @@
     <name>Mass Storage</name>
     <description
     ><![CDATA[
-Each row consolidates registry evidence for a mass-storage device, with device and instance identifiers, serial or volume labels, drive mapping, user context, and setup or arrival/removal times where available. Use it to correlate removable media across registry sources and file activity. Timestamps have source-specific meanings and should be corroborated before inferring an exact physical connection.
+Each row consolidates SYSTEM registry evidence for a mass-storage device, including device identifiers, drive mappings, registry owner SIDs and Plug and Play lifecycle dates. The Mass Storage evidence parser adds records from user profiles, ReadyBoost and SetupAPI.
 ]]>
     </description>
-    <short_description>Shows connected mass-storage devices with USB identifiers, serials, volume names, drive letters, users, and timestamps.</short_description>
+    <short_description>Lists mass-storage devices recorded in SYSTEM, with USB identifiers, volume mappings and timestamps.</short_description>
     <category>File System</category>
     <default_parser value="Ignore" />
     <default_date_pattern value='iso' />
@@ -37,7 +37,7 @@ Each row consolidates registry evidence for a mass-storage device, with device a
         description="class identifier of the device (e.g., USBSTOR class ID)"
       />
 
-
+      <field input="device_instance_id" parser="String" description="Normalized USBSTOR device instance path" />
 
       <array>
         <field
@@ -199,7 +199,7 @@ Each row consolidates registry evidence for a mass-storage device, with device a
         parser="DateTime"
         qualifier="TIMESTAMP"
         display_name="Usb setup last seen"
-        description="last timestamp the device appeared in SetupAPI (removal)"
+        description="latest recorded SetupAPI device installation section"
       />
 
       <field

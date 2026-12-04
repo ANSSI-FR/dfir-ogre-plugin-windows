@@ -322,67 +322,66 @@ class RegMassStorageSystem(OgrePlugin):
     def parse_mounted_devices_key(
         self, key: RegKey, device_dict: "DeviceDictionary", report: RunReport
     ):
-        for val in key.values():
-            try:
-                device = UsbDevice(None)
-                matched = REGEX_VOLUME_PATH.match(val.name())
-                if not matched:
-                    raise Exception(f"invalid value name {val.name()}")
+        for device in iter_mounted_devices(key, report):
+            found = False
+            for device_list in device_dict.devices.values():
+                for existing in device_list:
+                    same_device = (
+                        existing == device
+                        if device.class_id
+                        else device.parent_id and existing.parent_id == device.parent_id
+                    )
+                    if same_device:
+                        existing.merge(device)
+                        found = True
+            if not found:
+                device_dict.add(device)
 
-                guid, volume_letter = matched.groups()
-                device.volume_letter = volume_letter
-                device.volume_guid = guid
-                device.registry_path.append(key.path)
-                device.users.append(key.security_descriptor.owner_sid)
-                device.usbstor_last_modified = key.mtime
 
-                str_val = try_decode_data(val.data())
-                if not str_val:
-                    return
+def iter_mounted_devices(key: RegKey, report: RunReport):
+    """Keep each MountedDevices GUID as a separate observation."""
+    for val in key.values():
+        try:
+            path = REGEX_VOLUME_PATH.fullmatch(val.name())
+            if not path:
+                raise ValueError(f"invalid value name {val.name()}")
 
-                if "USBSTOR" in str_val:
-                    matched = REGEX_DEVICE_CLASSES_USBSTOR.match(str_val)
-                    if not matched:
-                        raise Exception(f"invalid data for NT6 value {str_val}")
+            data = try_decode_data(val.data())
+            if not data:
+                continue
+            device = UsbDevice(None)
+            device.volume_guid, device.volume_letter = path.groups()
+            device.registry_path.append(key.path)
+            device.users.append(key.security_descriptor.owner_sid)
+            device.usbstor_last_modified = key.mtime
 
-                    device.driver = matched.group("driver")
-                    device.class_id = matched.group("classid").replace("#", "/")
-                    device.type = matched.group("type")
-                    device.vendor = matched.group("vendor").replace("#", "/")
-                    device.product = matched.group("product").replace("#", "/")
-                    device.revision = matched.group("revision")
-                    device.silo = matched.group("silo")
-                    device.instance_id = matched.group("id")
+            if "USBSTOR" in data.upper():
+                match = REGEX_DEVICE_CLASSES_USBSTOR.match(data)
+                if not match:
+                    raise ValueError(f"invalid data for NT6 value {data}")
+                device.driver = match["driver"]
+                device.class_id = match["classid"].replace("#", "/")
+                device.type = match["type"]
+                device.vendor = match["vendor"].replace("#", "/")
+                device.product = match["product"].replace("#", "/")
+                device.revision = match["revision"]
+                device.silo = match["silo"]
+                device.instance_id = match["id"]
+            elif "STORAGE" in data.upper():
+                if match := REGEX_NT5_DEVICE.search(data):
+                    device.parent_id = match["parentid"]
+            else:
+                continue
+            yield device
+        except Exception as e:
+            report.add_error(f"{key.path}\\{val.name()}: {e}")
 
-                    # MountedDevices is not bound to a specific Control Set: the pieces of information it holds will
-                    # therefore update every matching devices across all Control Sets
-                    found = False
-                    for device_list in device_dict.devices.values():
-                        for existing in device_list:
-                            if existing == device:
-                                existing.merge(device)
-                                found = True
-                    if not found:
-                        device_dict.add(device)
 
-                elif "STORAGE" in str_val:
-                    matched = REGEX_NT5_DEVICE.search(str_val)
-                    found = False
-                    if matched:
-                        device.parent_id = matched.group("parentid")
-                    for device_list in device_dict.devices.values():
-                        for existing in device_list:
-                            if (
-                                device.parent_id
-                                and existing.parent_id == device.parent_id
-                            ):
-                                existing.merge(device)
-                                found = True
-                    if not found:
-                        device_dict.add(device)
-
-            except Exception as e:
-                report.add_error(f"{e}")
+def usbstor_instance_id(class_id: str | None, instance_id: str | None) -> str | None:
+    if class_id and instance_id:
+        class_id = class_id.replace("#", "/")
+        return f"USBSTOR\\{class_id}\\{instance_id}".casefold()
+    return None
 
 
 def control_set(path: str) -> str | None:
@@ -586,6 +585,10 @@ class UsbDevice:
         tup = Record()
         tup.add("class_id", value(self.class_id))
         tup.add("instance_id", value(self.instance_id))
+        tup.add(
+            "device_instance_id",
+            value(usbstor_instance_id(self.class_id, self.instance_id)),
+        )
         tup.add("controlset", value(self.controlset))
         tup.add("parent_id", value(self.parent_id))
         tup.add("volume_guid", value(normalize_guid(self.volume_guid)))

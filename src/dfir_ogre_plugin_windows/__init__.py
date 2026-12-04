@@ -44,6 +44,7 @@ from .registry.certificates import RegUserCertificates as RegUserCertificates
 from .registry.clsid import RegClsIdIUser as RegClsIdIUser
 from .registry.clsid import RegClsIdSoftware as RegClsIdSoftware
 from .registry.mass_storage import RegMassStorageSystem as RegMassStorageSystem
+from .registry.mass_storage_evidence import RegMassStorageEvidence as RegMassStorageEvidence
 from .registry.mui_cache import RegMuiCache as RegMuiCache
 from .registry.network_configuration import RegNetworkConfig as RegNetworkConfig
 from .registry.pending_file_rename import RegPendingRename as RegPendingRename
