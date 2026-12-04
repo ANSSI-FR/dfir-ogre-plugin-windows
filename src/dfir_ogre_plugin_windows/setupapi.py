@@ -1,11 +1,13 @@
-"""Installation sections from modern Windows SetupAPI device logs."""
+"""Installation sections from Windows SetupAPI logs."""
 
 import codecs
 import re
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
 from io import TextIOWrapper
+from itertools import chain
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dfir_ogre_common import (
@@ -51,6 +53,21 @@ _SELECTED_INF = re.compile(
     r"Selected driver installs from section \[.+\] in (['\"])(.+)\1\.?$",
     re.IGNORECASE,
 )
+_LEGACY_HEADER = re.compile(rf"^\[({_TIMESTAMP})\s+[0-9]+\.[0-9]+(?:\s+(.+?))?\]$")
+_LEGACY_ENTRY = re.compile(
+    r"(?:@\s+(?P<time>[0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]+)?)\s+)?"
+    r"#[A-Z-][0-9]{3}\s+(?P<message>.+)",
+    re.IGNORECASE,
+)
+_LEGACY_DEVICE = re.compile(
+    r"(?:Doing (?:full|copy-only) install of|(?P<null>Installing NULL driver for)) "
+    r'"(?P<device>[^"]+)"\.?',
+    re.IGNORECASE,
+)
+_LEGACY_RESULT = re.compile(
+    r'Device install of "(?P<device>[^"]+)" (?P<status>finished successfully\.?|failed\b.*)',
+    re.IGNORECASE,
+)
 
 
 @dataclass
@@ -82,6 +99,17 @@ def _inf_file(text: str) -> str | None:
     if text.lower().endswith(".inf"):
         return text
     return None
+
+
+def _record(fields: dict, tz: ZoneInfo | None) -> Record:
+    record = Record()
+    for name, data in fields.items():
+        if data is not None:
+            record.add(name, value(data))
+    for key in ("start_time", "end_time"):
+        if date := unambiguous_utc(_section_time(fields.get(f"{key}_raw")), tz):
+            record.add(key, value(date))
+    return record
 
 
 @dataclass
@@ -157,23 +185,94 @@ class _Section:
             "driver": self.driver or self.driver_node,
             "start_time_raw": self.start_time_raw,
             "end_time_raw": self.end_time_raw,
-            "start_time": unambiguous_utc(_section_time(self.start_time_raw), tz),
-            "end_time": unambiguous_utc(_section_time(self.end_time_raw), tz),
             "exit_status": self.exit_status,
             "exit_code": exit_code[0] if exit_code else None,
             "section_complete": self.exit_status is not None,
             "line_start": self.line_start,
         }
-        record = Record()
-        for name, data in fields.items():
-            if data is not None:
-                record.add(name, value(data))
-        return record
+        return _record(fields, tz)
 
 
-def _iter_sections(
-    path: str, *, read_driver_details: bool = True
-) -> Iterator[_Section]:
+@dataclass
+class _LegacySection:
+    start_time_raw: str
+    heading: str | None
+    line_start: int
+    device_ids: dict[str, str] = field(default_factory=dict)
+    inf_paths: dict[str, str] = field(default_factory=dict)
+    exit_status: str | None = None
+    end_time_raw: str | None = None
+    class_install: bool = False
+    null_driver: bool = False
+
+    def read_entry(self, line: str) -> None:
+        entry = _LEGACY_ENTRY.fullmatch(line.lstrip())
+        if entry is None:
+            return
+        message = entry["message"]
+        if result := _LEGACY_RESULT.fullmatch(message):
+            if _INSTANCE_ID.fullmatch(result["device"]):
+                self.remember_device(result["device"])
+                self.exit_status = result["status"]
+                self.end_time_raw = entry["time"]
+        elif install := _LEGACY_DEVICE.fullmatch(message):
+            if _INSTANCE_ID.fullmatch(install["device"]):
+                self.remember_device(install["device"])
+                self.null_driver |= install["null"] is not None
+        elif selected := _SELECTED_INF.fullmatch(message):
+            if len(self.inf_paths) < 2 and (inf := _inf_file(selected[2])):
+                self.inf_paths.setdefault(inf.casefold(), inf)
+        elif message.startswith("Installing device class:"):
+            self.class_install = True
+        elif (
+            self.class_install and message == "Class install completed with no errors."
+        ):
+            self.exit_status = message
+            self.end_time_raw = entry["time"]
+
+    def remember_device(self, name: str) -> None:
+        if len(self.device_ids) < 2:
+            self.device_ids.setdefault(name.casefold(), name)
+
+    def record(self, tz: ZoneInfo | None) -> Record:
+        if self.device_ids:
+            operation = "Device Install"
+        elif self.class_install:
+            operation = "Device Class Install"
+        else:
+            operation = "SetupAPI section"
+        device_id = (
+            next(iter(self.device_ids.values())) if len(self.device_ids) == 1 else None
+        )
+        inf_file = (
+            next(iter(self.inf_paths.values())) if len(self.inf_paths) == 1 else None
+        )
+        unambiguous = len(self.device_ids) < 2 and not (
+            self.class_install and self.device_ids
+        )
+        status = self.exit_status if unambiguous else None
+        exit_code = _EXIT_CODE.search(status or "")
+        return _record(
+            {
+                "operation": self.heading or operation,
+                "device_instance_id": device_id if unambiguous else None,
+                "inf_file": inf_file if unambiguous else None,
+                "driver": "NULL"
+                if self.null_driver and unambiguous and not inf_file
+                else None,
+                "start_time_raw": self.start_time_raw,
+                "end_time_raw": self.end_time_raw if status else None,
+                "exit_status": status,
+                "exit_code": exit_code[0] if exit_code else None,
+                "section_complete": status is not None,
+                "line_start": self.line_start,
+            },
+            tz,
+        )
+
+
+@contextmanager
+def _open_log(path: str) -> Iterator[TextIOWrapper]:
     with open(path, "rb") as stream:
         prefix = stream.read(3)
         stream.seek(0)
@@ -183,49 +282,88 @@ def _iter_sections(
         elif prefix.startswith(codecs.BOM_UTF8):
             encoding = "utf-8-sig"
         with TextIOWrapper(stream, encoding=encoding, errors="replace") as log:
-            section = None
-            for number, line in enumerate(log, 1):
-                line = line.rstrip()
-                if header := _HEADER.fullmatch(line):
-                    if section is not None:
-                        yield section
-                    section = _Section(header[1], number)
-                elif section is not None:
-                    if start := _START.fullmatch(line):
-                        section.start_time_raw = start["first"] or start["last"]
-                    elif end := _END.fullmatch(line):
-                        section.end_time_raw = end["first"] or end["last"]
-                    elif status := _EXIT.fullmatch(line):
-                        section.exit_status = (
-                            status[2].removesuffix(")")
-                            if status[1] == "("
-                            else status[2]
-                        )
-                        yield section
-                        section = None
-                    elif read_driver_details:
-                        section.read_driver_entry(line)
+            yield log
+
+
+def _iter_sections(
+    lines: Iterator[tuple[int, str]], *, read_driver_details: bool = True
+) -> Iterator[_Section]:
+    section = None
+    for number, line in lines:
+        line = line.rstrip()
+        if header := _HEADER.fullmatch(line):
             if section is not None:
                 yield section
+            section = _Section(header[1], number)
+        elif section is not None:
+            if start := _START.fullmatch(line):
+                section.start_time_raw = start["first"] or start["last"]
+            elif end := _END.fullmatch(line):
+                section.end_time_raw = end["first"] or end["last"]
+            elif status := _EXIT.fullmatch(line):
+                section.exit_status = (
+                    status[2].removesuffix(")") if status[1] == "(" else status[2]
+                )
+                yield section
+                section = None
+            elif read_driver_details:
+                section.read_driver_entry(line)
+    if section is not None:
+        yield section
+
+
+def _iter_legacy_sections(lines: Iterator[tuple[int, str]]) -> Iterator[_LegacySection]:
+    section = None
+    for number, source in lines:
+        line = source.rstrip()
+        if header := _LEGACY_HEADER.fullmatch(line):
+            if section is not None:
+                yield section
+            section = _LegacySection(header[1], header[2], number)
+        elif section is not None:
+            section.read_entry(line)
+    if section is not None:
+        yield section
+
+
+def _iter_installation_records(
+    log: TextIOWrapper, tz: ZoneInfo | None
+) -> Iterator[Record]:
+    lines = enumerate(log, 1)
+    sections: Iterator[_Section | _LegacySection]
+    for number, source in lines:
+        header = source.rstrip()
+        if _HEADER.fullmatch(header):
+            sections = _iter_sections(chain(((number, source),), lines))
+        elif _LEGACY_HEADER.fullmatch(header):
+            sections = _iter_legacy_sections(chain(((number, source),), lines))
+        else:
+            continue
+        for section in sections:
+            yield section.record(tz)
+        return
 
 
 def iter_device_installs(path: str) -> Iterator[DeviceInstall]:
-    for section in _iter_sections(path, read_driver_details=False):
-        install = _DEVICE_OPERATION.fullmatch(section.heading)
-        if install and install["action"].lower() == "device install":
-            yield DeviceInstall(
-                install["target"],
-                install["reason"],
-                section.line_start,
-                _section_time(section.start_time_raw),
-                _section_time(section.end_time_raw),
-                section.exit_status,
-            )
+    with _open_log(path) as log:
+        for section in _iter_sections(enumerate(log, 1), read_driver_details=False):
+            install = _DEVICE_OPERATION.fullmatch(section.heading)
+            if install and install["action"].lower() == "device install":
+                yield DeviceInstall(
+                    install["target"],
+                    install["reason"],
+                    section.line_start,
+                    _section_time(section.start_time_raw),
+                    _section_time(section.end_time_raw),
+                    section.exit_status,
+                )
 
 
 class SetupApiLog(OgrePlugin):
     def description(self) -> PluginDescription:
-        return PluginDescription("SetupApiLog", "Read Windows SetupAPI device logs")
+        return PluginDescription(
+            "SetupApiLog", "Read Windows SetupAPI installation logs"
+        )
 
     def parse(
         self,
@@ -246,8 +384,9 @@ class SetupApiLog(OgrePlugin):
 
         with Output(run_config, plugin_config, metadata) as output:
             try:
-                for section in _iter_sections(input_file):
-                    output.write(section.record(tz))
+                with _open_log(input_file) as log:
+                    for record in _iter_installation_records(log, tz):
+                        output.write(record)
             except Exception as error:
                 report.add_error(str(error))
             report.add_output_report(output.get_report())

@@ -13,13 +13,18 @@ _FIXTURE = Path(DATA_FOLDER) / "setupapi-installation.dev.log"
 
 
 class TestSetupApiLog(TestCase):
-    def parse_log(self, payload, params=None):
+    def parse_log(
+        self,
+        payload,
+        params=None,
+        original_filename=r"C:\Windows\INF\setupapi.dev.20240102.log",
+    ):
         with TemporaryDirectory() as temporary:
             folder = Path(temporary)
             source = folder / "extracted.data"
             source.write_bytes(payload)
             metadata = Metadata("test")
-            metadata.original_filename = r"C:\Windows\INF\setupapi.dev.20240102.log"
+            metadata.original_filename = original_filename
             parser = SetupApiLog()
             self.assertEqual(parser.description().get_command(), "SetupApiLog")
             report = parser.parse(
@@ -46,6 +51,62 @@ class TestSetupApiLog(TestCase):
                     folder / "timeline.setupapi_installation.jsonl",
                 )
             )
+
+    def test_historical_sections_keep_local_times_and_report_explicit_outcomes(self):
+        source = (
+            "[SetupAPI Log]\r\n"
+            "OS Version = 5.1.2600 Service Pack 3\r\n"
+            "[2008/02/03 14:15:16 120.7 Driver Install]\r\n"
+            '#I063 Selected driver installs from section [Device] in "C:\\WINDOWS\\INF\\example.inf".\r\n'
+            '#I123 Doing full install of "USB\\VID_1234&PID_5678\\Sample".\r\n'
+            '@ 14:15:17.125 #I121 Device install of "usb\\vid_1234&pid_5678\\sample" finished successfully.\r\n'
+            "[2008/02/03 14:15:18 120.8]\r\n"
+            '#-124 Doing copy-only install of "ROOT\\EXAMPLE\\0000".\r\n'
+            '#E122 Device install of "ROOT\\EXAMPLE\\0000" failed. Error 0xe0000203.\r\n'
+            "[2008/02/03 14:15:19 120.9 Driver Install]\r\n"
+            '#I123 Doing full install of "ROOT\\EXAMPLE\\0001".'
+        ).encode("cp1252")
+        original_filename = r"\WINDOWS\setupapi.log"
+        records, timeline = self.parse_log(source, original_filename=original_filename)
+        first, failed, unfinished = records
+        self.assertEqual(timeline, [])
+        self.assertEqual([row["line_start"] for row in records], [3, 7, 10])
+        self.assertEqual(first["operation"], "Driver Install")
+        self.assertEqual(first["inf_file"], r"C:\WINDOWS\INF\example.inf")
+        self.assertEqual(first["device_instance_id"], r"USB\VID_1234&PID_5678\Sample")
+        self.assertEqual(first["start_time_raw"], "2008/02/03 14:15:16")
+        self.assertEqual(first["end_time_raw"], "14:15:17.125")
+        self.assertNotIn("start_time", first)
+        self.assertTrue(first["section_complete"])
+        self.assertEqual(first["ogre_md"]["original_filename"], original_filename)
+        self.assertEqual(failed["operation"], "Device Install")
+        self.assertEqual(failed["exit_code"], "0xe0000203")
+        self.assertIn("failed", failed["exit_status"])
+        self.assertTrue(failed["section_complete"])
+        self.assertFalse(unfinished["section_complete"])
+        self.assertNotIn("exit_status", unfinished)
+
+        records, timeline = self.parse_log(
+            source, {"setupapi_timezone": "Europe/Paris"}, original_filename
+        )
+        self.assertEqual(records[0]["start_time"], "2008-02-03T13:15:16.000000+00:00")
+        self.assertNotIn("end_time", records[0])
+        self.assertEqual(len(timeline), 3)
+
+    def test_historical_installations_do_not_assign_ambiguous_device_evidence(self):
+        records, _ = self.parse_log(
+            (
+                "[2008/02/03 14:15:16 120.7 Driver Install]\n"
+                '#I123 Doing full install of "ROOT\\EXAMPLE\\0000".\n'
+                '#I123 Doing full install of "ROOT\\EXAMPLE\\0001".\n'
+                '#I121 Device install of "ROOT\\EXAMPLE\\0001" finished successfully.\n'
+            ).encode(),
+            original_filename=None,
+        )
+        (record,) = records
+        self.assertNotIn("device_instance_id", record)
+        self.assertNotIn("exit_status", record)
+        self.assertFalse(record["section_complete"])
 
     def test_setupapi_keeps_failed_and_unfinished_install_sections(self):
         (failed, unfinished), timeline = self.parse_log(_FIXTURE.read_bytes())
