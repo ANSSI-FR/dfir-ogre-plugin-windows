@@ -262,7 +262,6 @@ class Srum(OgrePlugin):
         return PluginDescription(
             "Srum",
             "SRUM (System Resource Usage Monitor) database file parser",
-            ese_log_base="sru",
         )
 
     def parse(

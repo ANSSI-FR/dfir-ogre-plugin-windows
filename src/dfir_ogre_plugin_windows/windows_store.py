@@ -58,7 +58,6 @@ def group_windows_stores(
         match = _ORC_SAMPLE.fullmatch(member.name)
         snapshot = _snapshot(metadata.vss)
         member_snapshot = _snapshot(match["snapshot"]) if match else None
-        source_directory = (entry.run_config.params or {}).get("ese_source_directory")
         key = StoreKey(
             collection=(
                 metadata.computer,
@@ -68,7 +67,7 @@ def group_windows_stores(
                 metadata.subarchive,
             ),
             source_parent=str(source.parent).casefold(),
-            member_parent=Path(source_directory) if source_directory else Path(entry.file).parent,
+            member_parent=Path(entry.file).parent,
             volume=match["volume"].casefold() if match else None,
             snapshot=snapshot or member_snapshot,
             member_snapshot=member_snapshot or snapshot,

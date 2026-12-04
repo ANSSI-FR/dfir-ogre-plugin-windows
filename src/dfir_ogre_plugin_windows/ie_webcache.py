@@ -479,7 +479,6 @@ class IeWebCache(OgrePlugin):
         return PluginDescription(
             "IeWebCache",
             "Parse IE history from Webcache database (WebCacheV01.dat)",
-            ese_log_base="V01",
         )
 
     def parse(

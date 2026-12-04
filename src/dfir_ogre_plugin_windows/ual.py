@@ -194,9 +194,7 @@ def _read_clients(
 class UserAccessLogging(OgreBatchedPlugin):
     def description(self) -> PluginDescription:
         return PluginDescription(
-            "UserAccessLogging",
-            "Read Windows Server UAL daily access counts",
-            ese_log_base="Svc",
+            "UserAccessLogging", "Read Windows Server UAL daily access counts"
         )
 
     def parse(self, input_files: list[BatchEntry], plugin_file: str) -> RunReport:

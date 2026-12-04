@@ -54,9 +54,7 @@ def _file_record(
 
 class BitsQueue(OgrePlugin):
     def description(self) -> PluginDescription:
-        return PluginDescription(
-            "BitsQueue", "Read offline BITS job and file records", ese_log_base="edb"
-        )
+        return PluginDescription("BitsQueue", "Read offline BITS job and file records")
 
     def parse(
         self,
