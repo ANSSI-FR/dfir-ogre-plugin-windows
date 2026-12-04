@@ -1,0 +1,177 @@
+import json
+from pathlib import Path
+from struct import pack
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import patch
+
+from dfir_ogre_common import BatchEntry, Metadata, OutputConfiguration, RunConfiguration
+
+from . import CONF_FOLDER
+
+
+class TestWmiRepository(TestCase):
+    def setUp(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.path = Path(temporary.name)
+        self.config = RunConfiguration(
+            [OutputConfiguration("raw", temporary.name, include_empty=False)]
+        )
+
+    def entry(self, basename, content, snapshot=None):
+        file = self.path / f"{snapshot}-{basename}"
+        file.write_bytes(content)
+        metadata = Metadata("test")
+        metadata.original_filename = rf"C:\Windows\System32\wbem\Repository\{basename}"
+        metadata.vss = snapshot
+        return BatchEntry(str(file), self.config, metadata)
+
+    def mapping(self, sequence, index_sequence=None):
+        if index_sequence is None:
+            index_sequence = sequence
+        return b"".join(
+            pack("<14I", 0xABCD, number, 4, 3, 1, 1, 0, 0, 0, 0, 4, 3, 0, 0xDCBA)
+            for number in (sequence, index_sequence)
+        )
+
+    def repository(self, snapshot, sequence=3):
+        return [
+            self.entry("objects.data", b"\0" * 8192, snapshot),
+            self.entry("index.btr", b"\0" * 8192, snapshot),
+            self.entry("mapping1.map", self.mapping(sequence - 1), snapshot),
+            self.entry("mapping2.map", self.mapping(sequence), snapshot),
+        ]
+
+    def parse(self, entries):
+        from dfir_ogre_plugin_windows.wmi_repository import WmiRepository
+
+        return WmiRepository().parse(
+            entries, str(Path(CONF_FOLDER) / "wmi_repository.xml")
+        )
+
+    def rows(self, data_type):
+        file = self.path / f"raw.{data_type}.jsonl"
+        return [json.loads(line) for line in file.read_text().splitlines()]
+
+    def test_wmi_references_and_versions_match_reference(self):
+        filter_reference = '__EventFilter.Name="Diagnostic"'
+        consumer_reference = 'LogFileEventConsumer.Name="Archived"'
+
+        def instance(keys, **properties):
+            return SimpleNamespace(
+                key=keys,
+                properties={
+                    name: SimpleNamespace(value=value, is_initialized=True)
+                    for name, value in properties.items()
+                },
+            )
+
+        def class_(name, parent, *instances):
+            return SimpleNamespace(
+                name=name, super_class_name=parent, instances=instances
+            )
+
+        def read_cim(index, objects, mappings):
+            from dissect.cim.c_cim import c_cim
+
+            header = c_cim.mapping_header(mappings[0])
+            name = "Diagnostic" if header.version == 3 else "Earlier"
+            namespace = SimpleNamespace(
+                name=r"root\custom\diagnostics",
+                namespaces=[],
+                classes=[
+                    class_(
+                        "__EventFilter",
+                        "__IndicationRelated",
+                        instance({"Name": name}, Name=name, QueryLanguage="WQL"),
+                    ),
+                    class_("__EventConsumer", "__IndicationRelated"),
+                    class_(
+                        "LogFileEventConsumer",
+                        "__EventConsumer",
+                        instance({"Name": "Current"}, Name="Current"),
+                    ),
+                    class_(
+                        "__FilterToConsumerBinding",
+                        "__IndicationRelated",
+                        instance(
+                            {
+                                "Filter": filter_reference,
+                                "Consumer": consumer_reference,
+                            },
+                            Filter=filter_reference,
+                            Consumer=consumer_reference,
+                        ),
+                    ),
+                ],
+            )
+            intermediate = SimpleNamespace(
+                name=r"root\custom", classes=[], namespaces=[namespace]
+            )
+            return SimpleNamespace(
+                root=SimpleNamespace(name="root", classes=[], namespaces=[intermediate])
+            )
+
+        entries = self.repository("current") + self.repository("previous", 5)
+        with patch("dissect.cim.cim.CIM", side_effect=read_cim):
+            report = self.parse(entries)
+
+        self.assertEqual(report.num_errors, 0, report.last_error)
+        filters = self.rows("wmi_event_filter")
+        self.assertEqual(len(filters), 2)
+        self.assertEqual(
+            {row["ogre_md"]["vss"]: row["properties"]["name"] for row in filters},
+            {"current": "Diagnostic", "previous": "Earlier"},
+        )
+        self.assertEqual(
+            filters[0]["object_path"],
+            r'root\custom\diagnostics:__EventFilter.Name="Diagnostic"',
+        )
+        self.assertEqual(filters[0]["format_version"], "2.2")
+        self.assertEqual(filters[0]["allocation_state"], "active")
+        consumer = self.rows("wmi_event_consumer")[0]
+        self.assertEqual(consumer["class_name"], "LogFileEventConsumer")
+        self.assertEqual(
+            consumer["object_path"],
+            r'root\custom\diagnostics:LogFileEventConsumer.Name="Current"',
+        )
+        binding = self.rows("wmi_filter_consumer_binding")[0]
+        self.assertEqual(binding["namespace"], r"root\custom\diagnostics")
+        self.assertEqual(
+            binding["object_path"],
+            r"root\custom\diagnostics:__FilterToConsumerBinding."
+            r'Filter="__EventFilter.Name=\"Diagnostic\"",'
+            r'Consumer="LogFileEventConsumer.Name=\"Archived\""',
+        )
+        self.assertEqual(binding["filter_reference"], filter_reference)
+        self.assertEqual(binding["consumer_reference"], consumer_reference)
+
+    def test_wmi_missing_index_or_mixed_mapping_fails_explicitly(self):
+        missing_index = self.repository("missing")
+        mixed = self.repository("mixed")
+        mixed.append(self.entry("mapping3.map", self.mapping(10, 9), "mixed"))
+        tied = self.repository("tied")
+        tied.append(self.entry("mapping3.map", self.mapping(3), "tied"))
+        duplicate = self.repository("duplicate")
+        duplicate.append(self.entry("INDEX.BTR", b"\0" * 8192, "duplicate"))
+        for entries, error in (
+            ([missing_index[0], *missing_index[2:]], "missing INDEX.BTR"),
+            (mixed, "mapping sequence"),
+            (tied, "ambiguous mapping"),
+            (duplicate, "duplicate INDEX.BTR"),
+        ):
+            with self.subTest(error=error):
+                report = self.parse(entries)
+                self.assertEqual(report.num_errors, 1)
+                self.assertIn(error, report.last_error)
+
+    def test_wmi_reports_xp_mapping_format_as_unsupported(self):
+        entries = self.repository(None)[:2]
+        xp_mapping = pack("<7I", 0xABCD, 7, 1, 1, 0, 0, 0xDCBA)
+        entries.append(self.entry("mapping1.map", xp_mapping))
+        report = self.parse(entries)
+        self.assertEqual(report.num_errors, 1)
+        self.assertIn("unsupported_format", report.last_error)
+        self.assertIn("2.1", report.last_error)

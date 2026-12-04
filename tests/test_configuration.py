@@ -33,23 +33,28 @@ class ConfigurationTest(TestCase):
             with self.subTest(command=command):
                 self.assertIs(supports_replay[command], False)
 
-    def test_all_configuration_parsers_are_registered(self):
+    def test_configured_parsers_use_registered_execution_mode(self):
         registered = {
-            parser().description().get_command()
+            parser().description().get_command(): False
             for parser in OgrePlugin.__subclasses__()
         }
         registered.update(
-            parser().description().get_command()
-            for parser in OgreBatchedPlugin.__subclasses__()
+            {
+                parser().description().get_command(): True
+                for parser in OgreBatchedPlugin.__subclasses__()
+            }
         )
 
-        unknown = []
+        errors = []
         for plugin_file in sorted(Path(CONF_FOLDER).rglob("*.xml")):
-            parser = ET.parse(plugin_file).getroot().attrib.get("parser")
+            attributes = ET.parse(plugin_file).getroot().attrib
+            parser = attributes.get("parser")
             if parser not in registered:
-                unknown.append(f"{plugin_file}: {parser}")
+                errors.append(f"{plugin_file}: unknown parser {parser}")
+            elif ("batch" in attributes) != registered[parser]:
+                errors.append(f"{plugin_file}: incorrect batch mode for {parser}")
 
-        self.assertEqual([], unknown)
+        self.assertEqual([], errors)
 
     def test_all_artifact_mappings_define_short_description(self):
         errors = []
@@ -116,6 +121,8 @@ class ConfigurationTest(TestCase):
         descriptors_without_timestamps = {
             Path(CONF_FOLDER, "merge_file.xml"),
             Path(CONF_FOLDER, "psreadline.xml"),
+            Path(CONF_FOLDER, "ual.xml"),
+            Path(CONF_FOLDER, "wmi_repository.xml"),
         }
         missing = []
         for plugin_file in sorted(Path(CONF_FOLDER).rglob("*.xml")):

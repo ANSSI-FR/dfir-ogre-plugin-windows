@@ -13,6 +13,7 @@ dependencies = [
     "python-dateutil>=2.9.0",
     "cryptography==46.0.2",
     "construct>=2.10.70",
+    "dissect.cim>=3.13,<4",
     "libevt-python==20240421",
     "libscca-python>=20250915",
     "libfwsi-python>=20240423",

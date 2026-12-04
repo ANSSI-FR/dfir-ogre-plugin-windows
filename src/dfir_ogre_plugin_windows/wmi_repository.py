@@ -1,0 +1,263 @@
+"""Read indexed event subscriptions from an offline WMI repository."""
+
+import re
+from collections.abc import Iterator
+from contextlib import ExitStack
+from os import fstat
+from typing import BinaryIO
+
+from dfir_ogre_common import (
+    BatchEntry,
+    OgreBatchedPlugin,
+    Output,
+    PluginConfiguration,
+    PluginDescription,
+    Record,
+    RunReport,
+    Value,
+)
+from dissect.cim import cim
+from dissect.cim.c_cim import DATA_PAGE_SIZE, INDEX_PAGE_SIZE, CimType, c_cim
+from dissect.cim.utils import is_xp_mapping
+
+from .common import value
+from .windows_store import group_windows_stores, store_entry_basename
+
+_REPOSITORY_FILES = {"index.btr", "objects.data"}
+_XP_FILES = {"index.map", "objects.map", "mapping.ver"}
+_MAPPING_NAME = re.compile(r"mapping[0-9]+\.map")
+_DATA_TYPES = {
+    "__eventfilter": "wmi_event_filter",
+    "__eventconsumer": "wmi_event_consumer",
+    "__filtertoconsumerbinding": "wmi_filter_consumer_binding",
+}
+
+
+def _read_mapping_header(stream: BinaryIO, xp: bool = False):
+    header = c_cim.mapping_header_xp(stream) if xp else c_cim.mapping_header(stream)
+    if header.signature != 0xABCD or not header.version:
+        raise ValueError("invalid WMI mapping header")
+    return header
+
+
+def _skip_mapping_table(stream: BinaryIO, entry_count: int, entry_size: int) -> None:
+    stream.seek(entry_count * entry_size, 1)
+    free_entries = c_cim.uint32(stream)
+    stream.seek(free_entries * 4, 1)
+
+
+def _mapping_info(stream: BinaryIO) -> tuple[str, int, int, int]:
+    """Check both tables in a v2.2 mapping without reading their entries."""
+    objects_header = _read_mapping_header(stream)
+    if is_xp_mapping(objects_header):
+        stream.seek(0)
+        xp_header = _read_mapping_header(stream, xp=True)
+        _skip_mapping_table(stream, xp_header.mapping_entry_count, 4)
+        if c_cim.uint32(stream) != 0xDCBA:
+            raise ValueError("invalid WMI mapping layout")
+        return "2.1", xp_header.version, 0, 0
+
+    entry_size = len(c_cim.mapping_entry)
+    _skip_mapping_table(stream, objects_header.mapping_entry_count, entry_size)
+    if c_cim.uint32(stream) != 0xDCBA:
+        raise ValueError("invalid WMI objects mapping footer")
+    index_header = _read_mapping_header(stream)
+    if index_header.version != objects_header.version:
+        raise ValueError("objects and index mapping sequence numbers differ")
+    if (index_header.first_id, index_header.second_id) != (
+        objects_header.first_id,
+        objects_header.second_id,
+    ):
+        raise ValueError("objects and index mapping identifiers differ")
+
+    # Some modern repositories omit the index mapping footer.
+    _skip_mapping_table(stream, index_header.mapping_entry_count, entry_size)
+    if stream.tell() > fstat(stream.fileno()).st_size:
+        raise ValueError("truncated WMI index mapping")
+    return (
+        "2.2",
+        objects_header.version,
+        objects_header.physical_page_count,
+        index_header.physical_page_count,
+    )
+
+
+def _open_repository(files: dict[str, BatchEntry], stack: ExitStack) -> cim.CIM:
+    mappings = {}
+    for name, entry in files.items():
+        if _MAPPING_NAME.fullmatch(name):
+            stream = stack.enter_context(open(entry.file, "rb"))
+            try:
+                mappings[name] = (_mapping_info(stream), stream)
+            except (EOFError, ValueError, cim.Error) as error:
+                raise ValueError(
+                    f"invalid {name.upper()}: {error or 'truncated mapping'}"
+                ) from error
+
+    versions = {info[0] for info, _ in mappings.values()}
+    if len(versions) > 1 or ("2.2" in versions and files.keys() & _XP_FILES):
+        raise ValueError("mixed WMI mapping formats")
+    if "2.1" in versions or files.keys() & _XP_FILES:
+        raise ValueError("unsupported_format: WMI repository version 2.1")
+    for name in ("objects.data", "index.btr"):
+        if name not in files:
+            raise ValueError(f"missing {name.upper()}")
+    if not mappings:
+        raise ValueError("missing MAPPING*.MAP")
+
+    # Modern repositories keep successive mapping generations with a sequence
+    # number in each header. Dissect selects the highest sequence number.
+    sequence = max(info[1] for info, _ in mappings.values())
+    current = [
+        (info, stream) for info, stream in mappings.values() if info[1] == sequence
+    ]
+    if len(current) != 1:
+        raise ValueError(f"ambiguous mapping for sequence {sequence}")
+    (_, _, object_pages, index_pages), mapping = current[0]
+    objects = stack.enter_context(open(files["objects.data"].file, "rb"))
+    index = stack.enter_context(open(files["index.btr"].file, "rb"))
+    for stream, pages, page_size, name in (
+        (objects, object_pages, DATA_PAGE_SIZE, "OBJECTS.DATA"),
+        (index, index_pages, INDEX_PAGE_SIZE, "INDEX.BTR"),
+    ):
+        size = fstat(stream.fileno()).st_size
+        if not pages or pages * page_size > size or size % page_size:
+            raise ValueError(f"{name} size does not match the current mapping")
+    mapping.seek(0)
+    return cim.CIM(index, objects, [mapping])
+
+
+def _namespace_classes(namespace: cim.Namespace) -> Iterator[tuple[str, cim.Class]]:
+    classes = {class_.name.casefold(): class_ for class_ in namespace.classes}
+    for class_ in classes.values():
+        name = class_.name.casefold()
+        parent = class_.super_class_name.casefold()
+        data_type = _DATA_TYPES.get(name)
+        seen = {name}
+        while parent and parent not in seen:
+            # Only consumers have subscription records in derived classes.
+            if parent == "__eventconsumer":
+                data_type = _DATA_TYPES[parent]
+            seen.add(parent)
+            ancestor = classes.get(parent)
+            parent = ancestor.super_class_name.casefold() if ancestor else ""
+        if data_type and not parent:
+            yield data_type, class_
+
+
+def _object_path(namespace: str, class_name: str, keys: dict) -> str | None:
+    if not keys:
+        return None
+    parts = []
+    for name, data in keys.items():
+        if isinstance(data, str):
+            escaped = data.replace("\\", "\\\\").replace('"', '\\"')
+            data = f'"{escaped}"'
+        elif isinstance(data, bool):
+            data = str(data).upper()
+        elif not isinstance(data, (int, float)):
+            return None
+        parts.append(f"{name}={data}")
+    return f"{namespace}:{class_name}.{','.join(parts)}"
+
+
+def _property_value(data: CimType | list[CimType]) -> Value:
+    if isinstance(data, list):
+        return Value.Array([_property_value(item) for item in data])
+    if isinstance(data, int) and data >= 2**63:
+        return Value.UInt(data)
+    return value(data)
+
+
+def _instance_record(
+    namespace: str, class_name: str, instance: cim.Instance, data_type: str
+) -> Record:
+    record = Record()
+    record.add("namespace", Value.String(namespace))
+    record.add("class_name", Value.String(class_name))
+    record.add("format_version", Value.String("2.2"))
+    record.add("allocation_state", Value.String("active"))
+    if path := _object_path(namespace, class_name, instance.key):
+        record.add("object_path", Value.String(path))
+
+    properties = Record()
+    for name, prop in instance.properties.items():
+        if prop.is_initialized:
+            properties.add(name, _property_value(prop.value))
+            if data_type == "wmi_filter_consumer_binding" and isinstance(
+                prop.value, str
+            ):
+                if name.casefold() == "filter":
+                    record.add("filter_reference", Value.String(prop.value))
+                elif name.casefold() == "consumer":
+                    record.add("consumer_reference", Value.String(prop.value))
+    record.add("properties", Value.Object(properties))
+    return record
+
+
+class WmiRepository(OgreBatchedPlugin):
+    def description(self) -> PluginDescription:
+        return PluginDescription(
+            "WmiRepository", "Read offline WMI event subscriptions"
+        )
+
+    def parse(self, input_files: list[BatchEntry], plugin_file: str) -> RunReport:
+        config = PluginConfiguration.load(plugin_file)
+        report = RunReport()
+        for entries in group_windows_stores(input_files).values():
+            files = {}
+            source = entries[0].metadata.original_filename or entries[0].file
+            try:
+                for entry in entries:
+                    name = store_entry_basename(entry)
+                    if name in _REPOSITORY_FILES | _XP_FILES or _MAPPING_NAME.fullmatch(
+                        name
+                    ):
+                        if name in files:
+                            raise ValueError(f"duplicate {name.upper()}")
+                        files[name] = entry
+                if files:
+                    self._parse_store(files, config, report)
+            except Exception as error:
+                report.add_error(f"WMI repository {source!r}: {error}")
+        return report
+
+    @staticmethod
+    def _parse_store(
+        files: dict[str, BatchEntry], config: PluginConfiguration, report: RunReport
+    ) -> None:
+        with ExitStack() as stack:
+            repository = _open_repository(files, stack)
+            source = files["objects.data"]
+            outputs = {
+                data_type: stack.enter_context(
+                    Output(source.run_config, config, source.metadata, data_type)
+                )
+                for data_type in _DATA_TYPES.values()
+            }
+            namespaces = [repository.root]
+            seen = set()
+            while namespaces:
+                namespace = namespaces.pop()
+                name = namespace.name.casefold()
+                if name in seen:
+                    continue
+                seen.add(name)
+                try:
+                    namespaces.extend(namespace.namespaces)
+                    for data_type, class_ in _namespace_classes(namespace):
+                        try:
+                            for instance in class_.instances:
+                                outputs[data_type].write(
+                                    _instance_record(
+                                        namespace.name, class_.name, instance, data_type
+                                    )
+                                )
+                        except Exception as error:
+                            report.add_error(
+                                f"WMI {namespace.name}:{class_.name}: {error}"
+                            )
+                except Exception as error:
+                    report.add_error(f"WMI namespace {namespace.name}: {error}")
+            for output in outputs.values():
+                report.add_output_report(output.get_report())

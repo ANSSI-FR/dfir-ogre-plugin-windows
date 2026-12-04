@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<plugin parser="UserAccessLogging" batch="true" file_encoding="UTF_8">
+  <mapping data_type="ual_daily_access">
+    <name>User Access Logging Daily Counts</name>
+    <description>Each row represents a positive daily access count stored by Windows Server User Access Logging for a role, account, and client address. Dates have day precision. When the year is ambiguous, the day of year and count are preserved.</description>
+    <short_description>Shows daily client access counts for Windows Server roles.</short_description>
+    <category>Services and Applications</category>
+    <default_parser value="Ignore" />
+    <fields>
+      <field input="role_guid" parser="String" description="GUID of the server role accessed" />
+      <field input="role_description" parser="String" description="Role name from the matching SystemIdentity database" />
+      <field input="username" parser="String" qualifier="USER_NAME" description="Authenticated user recorded by Windows Server" />
+      <field input="client_ip" parser="String" qualifier="IP_ADDRESS" description="Source address of the client" />
+      <field input="day_of_year" parser="Int" description="One-based day bucket recorded in the CLIENTS table" />
+      <field input="access_date" parser="String" description="Calendar date of the recorded count in ISO format" />
+      <field input="access_count" parser="Int" description="Number of accesses recorded for the day bucket" />
+    </fields>
+  </mapping>
+</plugin>

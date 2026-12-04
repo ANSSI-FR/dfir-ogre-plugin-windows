@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<plugin parser="WmiRepository" batch="true" file_encoding="UTF_8">
+  <mapping data_type="wmi_event_filter">
+    <name>WMI Event Filter</name>
+    <description>Each row represents an indexed event filter in a collected WMI repository. Its properties include the event query and query language when recorded.</description>
+    <short_description>Shows indexed WMI event filters and their properties.</short_description>
+    <category>Services and Applications</category>
+    <default_parser value="Ignore" />
+    <fields>
+      <field input="namespace" parser="String" description="WMI namespace containing the instance" />
+      <field input="class_name" parser="String" description="WMI class of the instance" />
+      <field input="object_path" parser="String" description="Namespace-qualified instance path reconstructed from WMI key properties" />
+      <object input="properties" description="Initialized instance properties organized by their original names" />
+      <field input="format_version" parser="String" description="WMI repository file format version" />
+      <field input="allocation_state" parser="String" description="Instance presence in the active repository index" />
+    </fields>
+  </mapping>
+  <mapping data_type="wmi_event_consumer">
+    <name>WMI Event Consumer</name>
+    <description>Each row represents an indexed event consumer in a collected WMI repository. Its class and properties describe its configured action.</description>
+    <short_description>Shows indexed WMI event consumers and their properties.</short_description>
+    <category>Services and Applications</category>
+    <default_parser value="Ignore" />
+    <fields>
+      <field input="namespace" parser="String" description="WMI namespace containing the instance" />
+      <field input="class_name" parser="String" description="WMI class of the instance" />
+      <field input="object_path" parser="String" description="Namespace-qualified instance path reconstructed from WMI key properties" />
+      <object input="properties" description="Initialized instance properties organized by their original names" />
+      <field input="format_version" parser="String" description="WMI repository file format version" />
+      <field input="allocation_state" parser="String" description="Instance presence in the active repository index" />
+    </fields>
+  </mapping>
+  <mapping data_type="wmi_filter_consumer_binding">
+    <name>WMI Filter to Consumer Binding</name>
+    <description>Each row represents an indexed binding in a collected WMI repository. It preserves the recorded filter and consumer references even when a target is missing.</description>
+    <short_description>Links WMI event filters to their event consumers.</short_description>
+    <category>Services and Applications</category>
+    <default_parser value="Ignore" />
+    <fields>
+      <field input="namespace" parser="String" description="WMI namespace containing the instance" />
+      <field input="class_name" parser="String" description="WMI class of the instance" />
+      <field input="object_path" parser="String" description="Namespace-qualified instance path reconstructed from WMI key properties" />
+      <object input="properties" description="Initialized instance properties organized by their original names" />
+      <field input="filter_reference" parser="String" description="Filter object path as recorded in the binding" />
+      <field input="consumer_reference" parser="String" description="Consumer object path as recorded in the binding" />
+      <field input="format_version" parser="String" description="WMI repository file format version" />
+      <field input="allocation_state" parser="String" description="Instance presence in the active repository index" />
+    </fields>
+  </mapping>
+</plugin>
