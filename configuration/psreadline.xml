@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<plugin parser="PSReadLineHistory" file_encoding="UTF_8">
+  <mapping data_type="psreadline_history">
+    <name>PSReadLine History</name>
+    <description>Each row represents a command saved in a PowerShell PSReadLine history file. Commands retain their order and physical line range in the source file. File creation and modification times are recorded as source metadata.</description>
+    <short_description>Shows saved PowerShell commands in file order.</short_description>
+    <category>Logs</category>
+    <default_parser value="Ignore" />
+    <fields>
+      <field input="command" parser="String" description="Saved command text" />
+      <field input="sequence" parser="Int" description="One-based command position in the file" />
+      <field input="line_start" parser="Int" description="One-based first physical line" />
+      <field input="line_end" parser="Int" description="One-based last physical line" />
+      <field input="powershell_host" parser="String" description="PowerShell host name from the history filename" />
+      <field input="profile_user" parser="String" description="Profile directory name from the original history path" />
+    </fields>
+  </mapping>
+</plugin>

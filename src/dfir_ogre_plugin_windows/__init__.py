@@ -27,6 +27,7 @@ from .mft import MFT as MFT
 from .ntfs_info import NTFSInfo as NTFSInfo
 from .orc_processes import OrcProcesses1 as OrcProcesses1
 from .prefetch import Prefetch as Prefetch
+from .psreadline import PSReadLineHistory as PSReadLineHistory
 from .recycle_bin import RecycleBin as RecycleBin
 from .regexp import RegExp as RegExp
 from .registry.acmru import RegAcMru as RegAcMru
@@ -62,6 +63,7 @@ from .registry.user_profile import RegUserProfile as RegUserProfile
 from .registry.explorer_search_history import (
     RegExplorerSearchHistory as RegExplorerSearchHistory,
 )
+from .scheduled_task_file import ScheduledTaskFile as ScheduledTaskFile
 from .tcp_connection import TCPConn as TCPConn
 from .sqlite import SQLite as SQLite
 from .srum import Srum as Srum

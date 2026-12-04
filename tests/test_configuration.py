@@ -113,9 +113,13 @@ class ConfigurationTest(TestCase):
         self.assertEqual([], errors)
 
     def test_all_artifact_mappings_define_a_timeline(self):
+        descriptors_without_timestamps = {
+            Path(CONF_FOLDER, "merge_file.xml"),
+            Path(CONF_FOLDER, "psreadline.xml"),
+        }
         missing = []
         for plugin_file in sorted(Path(CONF_FOLDER).rglob("*.xml")):
-            if plugin_file == Path(CONF_FOLDER, "merge_file.xml"):
+            if plugin_file in descriptors_without_timestamps:
                 continue
             root = ET.parse(plugin_file).getroot()
             for mapping in root.findall("mapping"):

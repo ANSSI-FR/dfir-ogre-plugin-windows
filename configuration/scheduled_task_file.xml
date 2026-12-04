@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<plugin parser="ScheduledTaskFile" file_encoding="UTF_8">
+  <mapping data_type="scheduled_task_file">
+    <name>Windows Scheduled Task File</name>
+    <description>Each row describes a Windows Task Scheduler definition from an XML or legacy .job file. It records configured actions, triggers, and settings for investigating persistence. A registration event is available when a task definition supplies a date with an explicit timezone.</description>
+    <short_description>Shows Windows scheduled task definitions with principals, actions, triggers, and registration dates.</short_description>
+    <category>Persistence</category>
+    <default_parser value="Ignore" />
+    <default_date_pattern value="iso" />
+
+    <timeline>
+      <timeline_type value="Standard" />
+      <description>
+        <output_name value="task_uri" />
+      </description>
+    </timeline>
+
+    <fields>
+      <field input="task_uri" parser="String" description="identifier recorded by the task definition" />
+      <field input="format" parser="String" description="task file format" />
+      <object input="principal" description="identity and privileges of the task principal">
+        <field input="user_id" parser="String" description="account identifier of the task principal" />
+        <field input="group_id" parser="String" description="group identifier of the task principal" />
+        <field input="logon_type" parser="String" description="logon type of the task principal" />
+        <field input="run_level" parser="String" description="privilege level of the task principal" />
+        <field input="text" parser="String" description="original text before the first XML child element" />
+        <array>
+          <object input="attributes" description="original XML attribute names and values" />
+        </array>
+        <array>
+          <object input="fields" description="ordered XML child elements with their names, text, attributes, and children" />
+        </array>
+      </object>
+      <field input="enabled" parser="Bool" description="whether the task is enabled" />
+      <field input="hidden" parser="Bool" description="whether the task is hidden" />
+      <array>
+        <object input="actions" description="actions in task file order">
+          <field input="type" parser="String" description="action type" />
+          <field input="command" parser="String" qualifier="FILE_PATH" description="executable command for an Exec action" />
+          <field input="arguments" parser="String" qualifier="COMMAND_LINE" description="arguments for an Exec action" />
+          <field input="working_directory" parser="String" qualifier="FILE_PATH" description="working directory for an Exec action" />
+          <field input="class_id" parser="String" qualifier="APP_CLSID" description="class identifier for a ComHandler action" />
+          <field input="text" parser="String" description="original text before the first XML child element" />
+          <array>
+            <object input="attributes" description="original XML attribute names and values" />
+          </array>
+          <array>
+            <object input="fields" description="ordered XML child elements with their names, text, attributes, and children" />
+          </array>
+        </object>
+      </array>
+      <array>
+        <object input="triggers" description="triggers in task file order">
+          <field input="type" parser="String" description="trigger type" />
+          <field input="text" parser="String" description="original text before the first XML child element" />
+          <array>
+            <object input="attributes" description="original XML attribute names and values" />
+          </array>
+          <array>
+            <object input="fields" description="ordered XML child elements with their names, text, attributes, and children" />
+          </array>
+        </object>
+      </array>
+      <field
+        input="registration_date"
+        parser="DateTime"
+        qualifier="DATE_CREATION"
+        display_name="task registration"
+        description="timestamp of task registration with an explicit timezone"
+      />
+      <field input="registration_date_raw" parser="String" description="original date from the registration information" />
+    </fields>
+  </mapping>
+</plugin>
