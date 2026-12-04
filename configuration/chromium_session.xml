@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<plugin parser="ChromiumSession" file_encoding="UTF_8">
+  <mapping data_type="browser_session_tab">
+    <name>Chromium Session Tab</name>
+    <description>Each row represents a tab in a Chromium SNSS session or tab-restore file. The row preserves its recorded state, position, selected page and available tab dates. Match the tab record index to navigation records from the same collected file. Tab last access and closure timestamps describe the state of the tab.</description>
+    <short_description>Shows tabs, selected pages, and tab state preserved in Chromium session and tab logs.</short_description>
+    <category>Browser Artefacts</category>
+    <default_date_pattern value="iso" />
+    <default_parser value="Ignore" />
+    <timeline>
+      <timeline_type value="Standard" />
+      <description><output_name value="browser" /><output_name value="state" /><output_name value="url" /></description>
+      <additional_description><output_name value="title" /><output_name value="source_file" /></additional_description>
+    </timeline>
+    <fields>
+      <field input="browser" parser="String" description="Browser family or product" />
+      <field input="source_file" parser="String" description="Session artifact basename" />
+      <field input="tab_record_index" parser="Int" description="Zero-based tab record identifier within the collected file" />
+      <field input="window_id" parser="String" description="Window or closed-window identifier recorded by the browser" />
+      <field input="tab_id" parser="String" description="Tab or closed-tab identifier recorded by the browser" />
+      <field input="window_index" parser="Int" description="Zero-based window position when available" />
+      <field input="tab_index" parser="Int" description="Zero-based tab position when available" />
+      <field input="state" parser="String" description="Tab state recorded by the session artifact" />
+      <field input="selected_navigation_index" parser="Int" description="Zero-based index of the tab's selected navigation entry" />
+      <field input="selected" parser="Bool" description="Tab selected in its window" />
+      <field input="pinned" parser="Bool" description="Tab marked as pinned" />
+      <field input="url" parser="String" qualifier="URL" description="URL of the selected navigation entry" />
+      <field input="title" parser="String" description="Title of the selected navigation entry" />
+      <field input="last_accessed" parser="DateTime" qualifier="TIMESTAMP" display_name="Browser tab last accessed" />
+      <field input="closed_at" parser="DateTime" qualifier="TIMESTAMP" display_name="Browser tab or window closed" />
+    </fields>
+  </mapping>
+
+  <mapping data_type="browser_session_navigation">
+    <name>Chromium Session Navigation</name>
+    <description>Each row represents an entry in a Chromium tab's saved navigation stack. Entries are ordered within a tab. Match the tab record index to tab records from the same collected file. Session navigation entries reflect the saved snapshot and may lack individual timestamps.</description>
+    <short_description>Shows URLs, titles, and navigation order recovered from Chromium session tabs.</short_description>
+    <category>Browser Artefacts</category>
+    <default_date_pattern value="iso" />
+    <default_parser value="Ignore" />
+    <timeline>
+      <timeline_type value="Standard" />
+      <description><output_name value="browser" /><output_name value="url" /></description>
+      <additional_description><output_name value="title" /><output_name value="source_file" /></additional_description>
+    </timeline>
+    <fields>
+      <field input="browser" parser="String" description="Browser family or product" />
+      <field input="source_file" parser="String" description="Session artifact basename" />
+      <field input="tab_record_index" parser="Int" description="Zero-based tab record identifier within the collected file" />
+      <field input="window_id" parser="String" description="Window or closed-window identifier recorded by the browser" />
+      <field input="tab_id" parser="String" description="Tab or closed-tab identifier recorded by the browser" />
+      <field input="window_index" parser="Int" description="Zero-based window position when available" />
+      <field input="tab_index" parser="Int" description="Zero-based tab position when available" />
+      <field input="state" parser="String" description="Tab state recorded by the session artifact" />
+      <field input="navigation_index" parser="Int" description="Zero-based navigation index within the tab" />
+      <field input="source_navigation_index" parser="Int" description="Original navigation index when stored independently of the position" />
+      <field input="is_current" parser="Bool" description="Navigation entry selected in the tab" />
+      <field input="url" parser="String" qualifier="URL" description="Recorded page URL" />
+      <field input="title" parser="String" description="Recorded page title" />
+      <field input="navigation_time" parser="DateTime" qualifier="TIMESTAMP" display_name="Browser session navigation recorded" />
+    </fields>
+  </mapping>
+</plugin>

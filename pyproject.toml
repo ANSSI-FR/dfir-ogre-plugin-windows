@@ -17,6 +17,7 @@ dependencies = [
     "libscca-python>=20250915",
     "libfwsi-python>=20240423",
     "libesedb-python==20260704",
+    "lz4>=4.4.5",
     "tzdata>=2025.3"
 ]
 

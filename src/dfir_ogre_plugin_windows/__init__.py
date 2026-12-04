@@ -7,6 +7,8 @@ from dfir_ogre_common import OgrePlugin, PluginDescription
 from .activity_cache import ActivityCache as ActivityCache
 from .anydesk import AnyDeskLog as AnyDeskLog
 from .autoruns import Autoruns as Autoruns
+from .browser_sessions import ChromiumSession as ChromiumSession
+from .browser_sessions import FirefoxSession as FirefoxSession
 from .chrome_extension import ChromeExtension as ChromeExtension
 from .csv import Csv as Csv
 from .defender_detection_history import (
