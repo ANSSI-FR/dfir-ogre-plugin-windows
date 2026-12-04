@@ -3,7 +3,7 @@ import shutil
 import sqlite3
 import tempfile
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from pathlib import Path
 from typing import Literal
 
@@ -164,6 +164,7 @@ class ActivityCache(OgrePlugin):
         return PluginDescription(
             "ActivityCache",
             "Parse Windows Activity Cache databases across schema versions",
+            accepts_sqlite_wal=True,
         )
 
     def parse(
@@ -181,16 +182,24 @@ class ActivityCache(OgrePlugin):
             return report
 
         try:
-            with activity_cache_snapshot(input_file) as snapshot:
-                _validate_wal(snapshot)
-                connection = sqlite3.connect(snapshot)
-                connection.row_factory = sqlite3.Row
-                try:
+            managed = run_config.params.get("sqlite_wal_managed") == "true"
+            source = (
+                nullcontext(Path(input_file).resolve())
+                if managed
+                else activity_cache_snapshot(input_file)
+            )
+            with source as snapshot:
+                if managed:
+                    uri = f"{snapshot.as_uri()}?mode=ro&immutable=1"
+                    connection = sqlite3.connect(uri, uri=True)
+                else:
+                    _validate_wal(snapshot)
+                    connection = sqlite3.connect(snapshot)
+                with closing(connection):
+                    connection.row_factory = sqlite3.Row
                     connection.execute("PRAGMA query_only=ON")
                     _quick_check(connection)
                     parsed = parse_activity_cache(connection)
-                finally:
-                    connection.close()
         except (ActivityCacheError, OSError, sqlite3.Error) as exception:
             report.add_error(f"ActivityCache: {exception}")
             return report

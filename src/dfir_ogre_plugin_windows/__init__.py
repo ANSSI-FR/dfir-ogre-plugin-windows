@@ -83,6 +83,7 @@ from .usn_info import USNInfo as USNInfo
 from .w3c_logs import IisW3CLog as IisW3CLog
 from .w3c_logs import WindowsFirewallLog as WindowsFirewallLog
 from .wer import Wer as Wer
+from .windows_search import WindowsSearchIndex as WindowsSearchIndex
 from .wmi_repository import WmiRepository as WmiRepository
 from .xml import XML as XML
 

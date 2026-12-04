@@ -18,6 +18,7 @@ class SQLite(OgrePlugin):
         return PluginDescription(
             "SQLite",
             "Extract data by querying a SQLite database.",
+            accepts_sqlite_wal=True,
         )
 
     def parse(

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<plugin parser="WindowsSearchIndex" batch="true" file_encoding="UTF_8">
+  <mapping data_type="windows_search_item">
+    <name>Windows Search indexed item</name>
+    <short_description>Shows item paths, URLs, and timestamps from the Windows Search property index.</short_description>
+    <description>Each row represents an item recorded in a collected Windows Search property store. The index can retain records for content that is no longer present, including files and indexed URLs. File timestamps are separate from the time the indexer gathered the item.</description>
+    <category>Services and Applications</category>
+    <default_parser value="Ignore" />
+    <timeline>
+      <timeline_type value="Standard" />
+      <description><output_name value="item_path" /><output_name value="item_url" /><output_name value="item_name" /></description>
+      <additional_description><output_name value="item_type" /><output_name value="work_id" /></additional_description>
+    </timeline>
+    <fields>
+      <field input="database_name" parser="String" description="Name of the collected index database" />
+      <field input="database_format" parser="String" description="Database format" />
+      <field input="work_id" parser="UInt" description="Item identifier within the Search index" />
+      <field input="item_path" parser="String" qualifier="FILE_PATH" description="Display path recorded in the index" />
+      <field input="item_url" parser="String" qualifier="URL" description="URL recorded for the item" />
+      <field input="target_url" parser="String" qualifier="URL" description="Target URL of an indexed link" />
+      <field input="item_type" parser="String" description="Type or extension recorded for the item" />
+      <field input="item_name" parser="String" description="Display name recorded for the item" />
+      <field input="title" parser="String" description="Title recorded in the index" />
+      <field input="file_owner" parser="String" description="Owner recorded for the indexed file" />
+      <field input="indexed_computer_name" parser="String" description="Computer name stored with the indexed item" />
+      <field input="file_size" parser="UInt" description="File size recorded in the index" />
+      <field input="file_created" parser="DateTime" qualifier="TIMESTAMP" display_name="Indexed file creation time" />
+      <field input="file_modified" parser="DateTime" qualifier="TIMESTAMP" display_name="Indexed file modification time" />
+      <field input="file_accessed" parser="DateTime" qualifier="TIMESTAMP" display_name="Indexed file access time" />
+      <field input="indexed_at" parser="DateTime" qualifier="TIMESTAMP" display_name="Windows Search gather time" />
+      <field input="item_date" parser="DateTime" qualifier="TIMESTAMP" display_name="Indexed item date" />
+      <field input="link_visited_at" parser="DateTime" qualifier="TIMESTAMP" display_name="Indexed link visit time" />
+    </fields>
+  </mapping>
+
+  <mapping data_type="windows_search_gather">
+    <name>Windows Search gatherer record</name>
+    <short_description>Shows document identifiers, filenames, and scope references recorded by the Windows Search gatherer.</short_description>
+    <description>Each row represents a document in the Windows Search gatherer. Its document identifier can be matched to the work identifier in the property store from the same index. The recorded file modification date describes the file and the scope names come from the gatherer's path table when available.</description>
+    <category>Services and Applications</category>
+    <default_parser value="Ignore" />
+    <timeline>
+      <timeline_type value="Standard" />
+      <description><output_name value="file_name" /><output_name value="parent_name" /></description>
+      <additional_description><output_name value="work_id" /><output_name value="scope_id" /></additional_description>
+    </timeline>
+    <fields>
+      <field input="database_name" parser="String" description="Name of the collected index database" />
+      <field input="database_format" parser="String" description="Database format" />
+      <field input="work_id" parser="UInt" description="Document identifier in the gatherer and property store" />
+      <field input="scope_id" parser="UInt" description="Scope identifier recorded for the document" />
+      <field input="parent_scope_id" parser="UInt" description="Parent identifier recorded for the scope" />
+      <field input="parent_name" parser="String" description="Name of the scope recorded in the path table" />
+      <field input="file_name" parser="String" description="Filename recorded by the gatherer" />
+      <field input="file_modified" parser="DateTime" qualifier="TIMESTAMP" display_name="Gatherer file modification time" />
+    </fields>
+  </mapping>
+</plugin>

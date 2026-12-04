@@ -7,6 +7,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
 from unittest import TestCase
+from unittest.mock import patch
 
 from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
 from dfir_ogre_plugin_windows import ActivityCache
@@ -116,6 +117,44 @@ class ActivityCacheTest(TestCase):
             for output_report in report.output_reports
             for file_report in output_report.file_reports
         )
+
+    def test_managed_database_is_read_directly_without_source_sidecars(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            database = root / "ActivitiesCache.db"
+            connection = sqlite3.connect(database)
+            try:
+                connection.execute(MINIMAL_ACTIVITY_SCHEMA)
+                connection.execute(
+                    "INSERT INTO Activity VALUES (?, ?, ?, ?, ?, ?)",
+                    ("managed-id", "managed-app", 1, 200, 0, 6),
+                )
+                connection.commit()
+                connection.execute("PRAGMA journal_mode=WAL")
+            finally:
+                connection.close()
+
+            before = digest(database)
+            configuration = RunConfiguration(
+                [OutputConfiguration("activity_cache_test", str(root / "output"))],
+                params={"sqlite_wal_managed": "true"},
+            )
+            with patch(
+                "dfir_ogre_plugin_windows.activity_cache.activity_cache_snapshot",
+                side_effect=AssertionError("Ogre already prepared the database"),
+            ):
+                report = ActivityCache().parse(
+                    str(database),
+                    os.path.join(CONF_FOLDER, "activity_cache.xml"),
+                    configuration,
+                    Metadata("test"),
+                )
+
+            self.assertIsNone(report.last_error)
+            (activity,) = self.read_output(root / "output")
+            self.assertEqual(activity["e_tag"], 6)
+            self.assertEqual(digest(database), before)
+            self.assertEqual(sorted(root.glob("ActivitiesCache.db-*")), [])
 
     def test_plugin_uses_fallback_timestamp_and_typed_values(self):
         with tempfile.TemporaryDirectory() as temporary:

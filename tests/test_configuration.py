@@ -3,12 +3,43 @@ from pathlib import Path
 from unittest import TestCase
 
 import dfir_ogre_plugin_windows  # noqa: F401
-from dfir_ogre_common import OgreBatchedPlugin, OgrePlugin
+from dfir_ogre_common import OgreBatchedPlugin, OgrePlugin, PluginDescription
 
 from . import CONF_FOLDER
 
 
 class ConfigurationTest(TestCase):
+    def test_sqlite_wal_capability_preserves_existing_constructor_behavior(self):
+        basic = PluginDescription("Example", "Reads artifacts")
+        registry = PluginDescription(
+            "RegistryExample", "Reads hives", accepts_recovered_registry=True
+        )
+        sqlite = PluginDescription(
+            "SQLiteExample", "Reads databases", accepts_sqlite_wal=True
+        )
+
+        self.assertFalse(basic.accepts_sqlite_wal)
+        self.assertFalse(registry.accepts_sqlite_wal)
+        self.assertTrue(registry.accepts_recovered_registry)
+        self.assertTrue(sqlite.accepts_sqlite_wal)
+        self.assertFalse(sqlite.accepts_recovered_registry)
+        self.assertEqual(sqlite.get_command(), "SQLiteExample")
+
+    def test_sqlite_consumers_declare_wal_support(self):
+        descriptions = (
+            parser().description()
+            for base in (OgrePlugin, OgreBatchedPlugin)
+            for parser in base.__subclasses__()
+        )
+        supports_wal = {
+            desc.get_command(): getattr(desc, "accepts_sqlite_wal", False)
+            for desc in descriptions
+        }
+        for command in ("ActivityCache", "SQLite", "WindowsSearchIndex"):
+            with self.subTest(command=command):
+                self.assertIs(supports_wal[command], True)
+        self.assertIs(supports_wal["HiveKey"], False)
+
     def test_registered_plugins_declare_recovered_registry_support(self):
         descriptions = (
             parser().description()
