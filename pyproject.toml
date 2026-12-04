@@ -1,6 +1,6 @@
 [project]
 name = "dfir-ogre-plugin-windows"
-version = "2.0.0-beta2"
+version = "2.0.0-beta3"
 description = "A collection of plugin"
 readme = "README.md"
 authors = [{ name = "ANSSI", email = "opensource@ssi.gouv.fr" }]
@@ -28,8 +28,8 @@ build-backend = "hatchling.build"
 packages = ["src/dfir_ogre_plugin_windows"]
 
 [tool.uv.sources]
-dfir-ogre-common = { git = "https://github.com/ANSSI-FR/dfir-ogre-common.git" }
-dfir-jumplist-parser = { git = "https://github.com/ANSSI-FR/dfir-jumplist-parser.git" }
+dfir-ogre-common = { git = "https://github.com/ANSSI-FR/dfir-ogre-common.git", tag = "2.0.0-beta3" }
+dfir-jumplist-parser = { git = "https://github.com/ANSSI-FR/dfir-jumplist-parser.git", rev = "054662e18d58e001c5a0d57a60bdb272540b1153" }
 
 [tool.pyright]
 reportUnknownVariableType = "none"

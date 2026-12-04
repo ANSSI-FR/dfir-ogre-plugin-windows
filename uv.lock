@@ -174,7 +174,7 @@ wheels = [
 [[package]]
 name = "dfir-jumplist-parser"
 version = "3.2.0"
-source = { git = "https://github.com/ANSSI-FR/dfir-jumplist-parser.git#054662e18d58e001c5a0d57a60bdb272540b1153" }
+source = { git = "https://github.com/ANSSI-FR/dfir-jumplist-parser.git?rev=054662e18d58e001c5a0d57a60bdb272540b1153#054662e18d58e001c5a0d57a60bdb272540b1153" }
 dependencies = [
     { name = "lnkparse3" },
     { name = "olefile" },
@@ -184,12 +184,12 @@ dependencies = [
 
 [[package]]
 name = "dfir-ogre-common"
-version = "2.0.0b2"
-source = { git = "https://github.com/ANSSI-FR/dfir-ogre-common.git#34313390be5c566c87544f07fd0949d2186d705e" }
+version = "2.0.0b3"
+source = { git = "https://github.com/ANSSI-FR/dfir-ogre-common.git?tag=2.0.0-beta3#ffebaccbb7ca6780444a583d332eab951a4bf5b8" }
 
 [[package]]
 name = "dfir-ogre-plugin-windows"
-version = "2.0.0b2"
+version = "2.0.0b3"
 source = { editable = "." }
 dependencies = [
     { name = "construct" },
@@ -211,8 +211,8 @@ requires-dist = [
     { name = "construct", specifier = ">=2.10.70" },
     { name = "cryptography", specifier = "==46.0.2" },
     { name = "dateutils", specifier = ">=0.6.12" },
-    { name = "dfir-jumplist-parser", git = "https://github.com/ANSSI-FR/dfir-jumplist-parser.git" },
-    { name = "dfir-ogre-common", git = "https://github.com/ANSSI-FR/dfir-ogre-common.git" },
+    { name = "dfir-jumplist-parser", git = "https://github.com/ANSSI-FR/dfir-jumplist-parser.git?rev=054662e18d58e001c5a0d57a60bdb272540b1153" },
+    { name = "dfir-ogre-common", git = "https://github.com/ANSSI-FR/dfir-ogre-common.git?tag=2.0.0-beta3" },
     { name = "libesedb-python", specifier = "==20260704" },
     { name = "libevt-python", specifier = "==20240421" },
     { name = "libfwsi-python", specifier = ">=20240423" },
