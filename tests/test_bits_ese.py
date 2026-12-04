@@ -1,0 +1,137 @@
+from hashlib import sha256
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import Mock, patch
+from uuid import UUID
+from zipfile import ZipFile
+
+import pyesedb
+
+from dfir_ogre_plugin_windows import bits_ese
+
+from .test_bits import _FILE_ID, _JOB_ID, _file_blob, _job_blob
+
+
+class TestBitsEse(TestCase):
+    def _dirty_database(self):
+        temporary = TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        sample = Path(__file__).parent / "data" / "esedb" / "qmgr-win11-24h2.zip"
+        with ZipFile(sample) as archive:
+            return Path(archive.extract("qmgr.db", temporary.name))
+
+    def test_readable_dirty_database_is_read_only(self):
+        database = self._dirty_database()
+        path = str(database)
+        original_hash = sha256(database.read_bytes()).digest()
+        errors = []
+
+        state = bits_ese.read_ese_state(path)
+
+        self.assertEqual(state, "dirty_shutdown")
+        self.assertEqual(list(bits_ese.iter_ese_jobs(path, state, errors.append)), [])
+        self.assertEqual(errors, [])
+        self.assertEqual(sha256(database.read_bytes()).digest(), original_hash)
+
+    def test_unreadable_dirty_database_reports_recovery_required(self):
+        database = self._dirty_database()
+        database.write_bytes(database.read_bytes()[:56])
+        path = str(database)
+        errors = []
+
+        state = bits_ese.read_ese_state(path)
+
+        self.assertEqual(state, "dirty_shutdown")
+        self.assertEqual(list(bits_ese.iter_ese_jobs(path, state, errors.append)), [])
+        self.assertTrue(any("recovery_required" in error for error in errors))
+
+    def test_clean_state_and_truncated_header(self):
+        database = self._dirty_database()
+        data = database.read_bytes()[:52]
+        database.write_bytes(data + b"\x03\x00\x00\x00")
+        self.assertEqual(bits_ese.read_ese_state(str(database)), "clean_shutdown")
+
+        database.write_bytes(data)
+        with self.assertRaisesRegex(ValueError, "[Tt]runcated.*header"):
+            bits_ese.read_ese_state(str(database))
+
+    def test_ese_links_only_the_file_named_in_the_job(self):
+        other_file_id = "b75b73b6-d174-4f66-9726-47e0d51c8791"
+        for file_id in (_FILE_ID, other_file_id):
+            with self.subTest(file_id=file_id):
+                database = _synthetic_database(file_id)
+                errors = []
+                orphans = []
+                with patch.object(pyesedb, "file", return_value=database):
+                    (job,) = bits_ese.iter_ese_jobs(
+                        "qmgr.db",
+                        "dirty_shutdown",
+                        errors.append,
+                        on_orphan_file=orphans.append,
+                    )
+
+                (linked_file,) = job.files
+                self.assertEqual(job.job_id, _JOB_ID)
+                self.assertEqual(linked_file.file_id, _FILE_ID)
+                if file_id == _FILE_ID:
+                    self.assertEqual(
+                        linked_file.remote_name, "https://example.test/transfer.txt"
+                    )
+                    self.assertEqual(orphans, [])
+                    self.assertEqual(errors, [])
+                else:
+                    self.assertIsNone(linked_file.remote_name)
+                    self.assertEqual(
+                        [(entry.file_id, entry.remote_name) for entry in orphans],
+                        [(other_file_id, "https://example.test/transfer.txt")],
+                    )
+                    self.assertTrue(
+                        any(
+                            "missing file" in error and _FILE_ID in error
+                            for error in errors
+                        )
+                    )
+
+
+def _synthetic_database(file_id):
+    # The committed database has no active rows. Supply BITS payloads at the
+    # pyesedb record interface so the real Blob decoders and linkage run.
+    types = pyesedb.column_types
+    job_record = Mock(spec=pyesedb.record)
+    job_record.get_column_type.side_effect = (
+        types.LARGE_BINARY_DATA,
+        types.GUID,
+    ).__getitem__
+    job_record.is_long_value.return_value = True
+    job_record.get_value_data.side_effect = (
+        b"\0" * 8,
+        UUID(_JOB_ID).bytes_le,
+    ).__getitem__
+    job_record.get_value_data_as_long_value.return_value = SimpleNamespace(
+        get_data=_job_blob,
+    )
+
+    file_record = Mock(spec=pyesedb.record)
+    file_record.get_column_type.side_effect = (
+        types.TEXT,
+        types.LARGE_BINARY_DATA,
+    ).__getitem__
+    file_record.get_value_data_as_string.return_value = f"{{{file_id.upper()}}}"
+    file_record.is_long_value.return_value = False
+    file_record.get_value_data.side_effect = (None, _file_blob()).__getitem__
+
+    tables = {}
+    for name, columns, record in (
+        ("Jobs", ("Blob", "Id"), job_record),
+        ("Files", ("Id", "Blob"), file_record),
+    ):
+        table = Mock(spec=pyesedb.table)
+        table.columns = [SimpleNamespace(name=column) for column in columns]
+        table.get_number_of_records.return_value = 1
+        table.get_record.return_value = record
+        tables[name] = table
+    database = Mock(spec=pyesedb.file)
+    database.get_table_by_name.side_effect = tables.get
+    return database

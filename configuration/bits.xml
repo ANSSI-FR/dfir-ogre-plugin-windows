@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<plugin parser="BitsQueue" file_encoding="UTF_8">
+  <mapping data_type="bits_job">
+    <name>BITS Job</name>
+    <description>Each row represents a job listed in a collected Background Intelligent Transfer Service queue. It preserves the recorded transfer direction, status, owner, notification program and job timestamps. Match job identifiers within the same source to associate file records. The ESE shutdown state describes the database snapshot.</description>
+    <short_description>Shows jobs, owners, transfer states, and timestamps from BITS queue stores.</short_description>
+    <category>Services and Applications</category>
+    <default_date_pattern value="iso" />
+    <default_parser value="Ignore" />
+    <timeline>
+      <timeline_type value="Standard" />
+      <description><output_name value="name" /><output_name value="job_id" /><output_name value="status" /></description>
+      <additional_description><output_name value="direction" /><output_name value="owner_sid" /></additional_description>
+    </timeline>
+    <fields>
+      <field input="store_format" parser="String" description="BITS queue storage format" />
+      <field input="store_state" parser="String" description="Shutdown state recorded in the ESE database header, when applicable" />
+      <field input="evidence_state" parser="String" description="Record presence in the queue's listed jobs" />
+      <field input="job_id" parser="String" description="Job GUID recorded by the queue" />
+      <field input="direction" parser="String" description="Recorded transfer direction" />
+      <field input="status" parser="String" description="Recorded BITS job state" />
+      <field input="name" parser="String" description="Job name" />
+      <field input="description" parser="String" description="Job description" />
+      <field input="owner_sid" parser="String" qualifier="USER_SID" description="Security identifier of the job owner" />
+      <field input="notify_program" parser="String" qualifier="FILE_PATH" description="Program configured for job notifications" />
+      <field input="notify_arguments" parser="String" description="Arguments configured for the notification program" />
+      <field input="created_at" parser="DateTime" qualifier="TIMESTAMP" display_name="BITS job created" />
+      <field input="modified_at" parser="DateTime" qualifier="TIMESTAMP" display_name="BITS job modified" />
+      <field input="transfer_completed_at" parser="DateTime" qualifier="TIMESTAMP" display_name="BITS job transfer completed" />
+    </fields>
+  </mapping>
+
+  <mapping data_type="bits_file">
+    <name>BITS Transfer File</name>
+    <description>Each row represents a file record or reference listed in a BITS queue. It preserves the paths, remote resource and recorded byte counts when available. Match the job identifier within the same source to associate its job. A Files table entry can survive without a matching Jobs table entry.</description>
+    <short_description>Shows file paths, remote resources, and byte counts recorded by BITS jobs.</short_description>
+    <category>Services and Applications</category>
+    <default_parser value="Ignore" />
+    <timeline>
+      <timeline_type value="Standard" />
+      <description><output_name value="local_name" /><output_name value="remote_name" /></description>
+      <additional_description><output_name value="job_id" /></additional_description>
+    </timeline>
+    <fields>
+      <field input="store_format" parser="String" description="BITS queue storage format" />
+      <field input="store_state" parser="String" description="Shutdown state recorded in the ESE database header, when applicable" />
+      <field input="evidence_state" parser="String" description="Record presence in the queue's listed files or file references" />
+      <field input="job_id" parser="String" description="GUID of the referencing job, when recorded" />
+      <field input="file_index" parser="Int" description="Zero-based position in the job's file list" />
+      <field input="file_id" parser="String" description="File GUID recorded in the ESE queue" />
+      <field input="remote_name" parser="String" qualifier="URL" description="Remote URL or path recorded for the transfer" />
+      <field input="local_name" parser="String" qualifier="FILE_PATH" description="Local path recorded for the transfer" />
+      <field input="temp_name" parser="String" qualifier="FILE_PATH" description="Temporary file path associated with the transfer" />
+      <field input="bytes_total" parser="UInt" description="Expected number of bytes, when known" />
+      <field input="bytes_transferred" parser="UInt" description="Number of bytes transferred when the queue was recorded" />
+    </fields>
+  </mapping>
+</plugin>
