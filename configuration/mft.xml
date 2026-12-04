@@ -11,8 +11,7 @@ It includes deleted records, sequence-aware reconstructed paths, $SI/$FN timesta
 Unknown parent chains use *\$OrphanFiles*.
       
 ]]></description>
-    <short_description>Shows raw MFT names, paths, NTFS identifiers, timestamps, attributes, sizes
-      and alternate data streams.</short_description>
+    <short_description>Shows MFT names, paths, NTFS IDs, timestamps, attributes, sizes, and alternate data streams.</short_description>
     <category>File System</category>
     <default_parser value="Ignore" />
     <default_date_pattern value="iso" />
