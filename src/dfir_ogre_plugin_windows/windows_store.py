@@ -28,6 +28,27 @@ def store_entry_basename(entry: BatchEntry) -> str:
     return (encoded_name or name).casefold()
 
 
+def source_capture_key(entry: BatchEntry) -> tuple[str | None, ...]:
+    metadata = entry.metadata
+    index = entry.capture_id
+    if (
+        not index
+        and not metadata.archive
+        and metadata.original_filename
+        and metadata.archive_filename
+    ):
+        # Direct callers may supply indexed member paths without an index ID.
+        index = str(_member(entry).parent)
+    return metadata.computer, metadata.orc_id, metadata.folder, metadata.archive, index
+
+
+def source_volume_snapshot(entry: BatchEntry) -> tuple[str, str]:
+    _, volume, snapshot = resolve_getthis_sample(
+        _member(entry).name, entry.volume_id, entry.metadata.vss
+    )
+    return volume, snapshot
+
+
 def group_windows_stores(
     entries: Iterable[BatchEntry], report: RunReport,
 ) -> Iterator[list[BatchEntry]]:

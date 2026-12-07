@@ -344,6 +344,7 @@ class TestLnk(TestCase):
             for line in fp:
                 js = json.loads(line)
                 if i == 0:
+                    self.assertEqual(js["data"]["header"].get("icon_index"), 0)
                     self.assertEqual(
                         js["description"], "local_base_path: C:\\Users\\heznik\\Desktop"
                     )

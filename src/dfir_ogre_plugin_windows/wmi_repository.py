@@ -17,7 +17,8 @@ from dfir_ogre_common import (
     Value,
 )
 from dissect.cim import cim
-from dissect.cim.c_cim import DATA_PAGE_SIZE, INDEX_PAGE_SIZE, CimType, c_cim
+from dissect.cim.c_cim import CIM_TYPES, DATA_PAGE_SIZE, INDEX_PAGE_SIZE, CimType, c_cim
+from dissect.cim.classes import ClassInstanceProperty
 from dissect.cim.utils import is_xp_mapping
 
 from .common import value
@@ -166,12 +167,27 @@ def _object_path(namespace: str, class_name: str, keys: dict) -> str | None:
     return f"{namespace}:{class_name}.{','.join(parts)}"
 
 
-def _property_value(data: CimType | list[CimType]) -> Value:
-    if isinstance(data, list):
-        return Value.Array([_property_value(item) for item in data])
+def _scalar_value(data: CimType) -> Value:
     if isinstance(data, int) and data >= 2**63:
         return Value.UInt(data)
     return value(data)
+
+
+def _property_value(prop: ClassInstanceProperty) -> Value:
+    data = prop.value
+    if not isinstance(data, list):
+        return _scalar_value(data)
+
+    if prop.type.type in (CIM_TYPES.STRING, CIM_TYPES.REFERENCE, CIM_TYPES.DATETIME):
+        # Dissect returns offsets into the data region where the array was stored.
+        region = prop.class_instance.data
+        if prop.is_default_value:
+            for ancestor in reversed(prop.class_instance.class_.derivation):
+                if not ancestor.property_default_values.state[prop.index].is_inherited:
+                    region = ancestor.class_definition.property_data
+                    break
+        return Value.Array([Value.String(region.get_string(offset)) for offset in data])
+    return Value.Array([_scalar_value(item) for item in data])
 
 
 def _instance_record(
@@ -189,7 +205,7 @@ def _instance_record(
     properties = Record()
     for name, prop in instance.properties.items():
         if prop.is_initialized:
-            properties.add(name, _property_value(prop.value))
+            properties.add(name, _property_value(prop))
             if object_kind == "filter_consumer_binding" and isinstance(prop.value, str):
                 if name.casefold() == "filter":
                     record.add("filter_reference", Value.String(prop.value))
@@ -234,7 +250,9 @@ class WmiRepository(OgreBatchedPlugin):
             repository = _open_repository(files, stack)
             source = files["objects.data"]
             output = stack.enter_context(
-                Output(source.run_config, config, source.metadata, "wmi_repository_object")
+                Output(
+                    source.run_config, config, source.metadata, "wmi_repository_object"
+                )
             )
             namespaces = [repository.root]
             seen = set()
@@ -251,7 +269,10 @@ class WmiRepository(OgreBatchedPlugin):
                             for instance in class_.instances:
                                 output.write(
                                     _instance_record(
-                                        namespace.name, class_.name, instance, object_kind
+                                        namespace.name,
+                                        class_.name,
+                                        instance,
+                                        object_kind,
                                     )
                                 )
                         except Exception as error:

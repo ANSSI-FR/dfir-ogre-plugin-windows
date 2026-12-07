@@ -175,6 +175,8 @@ def _normalize_datetime(value: object) -> datetime:
 def _normalize_value(value: object, spec: ColumnSpec) -> ActivityValue:
     if value is None:
         return None
+    if isinstance(value, UnicodeDecodeError):
+        raise ValueError(f"{spec.output_name} contains invalid UTF-8 text") from value
     if isinstance(value, (bytes, bytearray)):
         if spec.kind in ("string", "guid"):
             return _encode_binary(value)
@@ -207,7 +209,10 @@ def _normalize_value(value: object, spec: ColumnSpec) -> ActivityValue:
         try:
             if isinstance(value, float) and not value.is_integer():
                 raise ValueError
-            return int(value)
+            integer = int(value)
+            if not -(2**63) <= integer < 2**63:
+                raise ValueError
+            return integer
         except (OverflowError, TypeError, ValueError) as exception:
             raise ValueError(
                 f"{spec.output_name} expects an integer, "

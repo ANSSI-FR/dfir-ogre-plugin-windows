@@ -1,4 +1,5 @@
 import json
+from io import BytesIO
 from pathlib import Path
 from struct import pack
 from tempfile import TemporaryDirectory
@@ -160,6 +161,50 @@ class TestWmiRepository(TestCase):
         )
         self.assertEqual(binding["filter_reference"], filter_reference)
         self.assertEqual(binding["consumer_reference"], consumer_reference)
+
+    def test_string_arrays_resolve_offsets_in_their_own_data_region(self):
+        from dissect.cim.c_cim import ARRAY_STATES, CIM_TYPES
+        from dissect.cim.classes import ClassInstanceProperty, DataRegion
+
+        def region(first, second):
+            payload = pack("<III", 2, 12, 16) + b"\0" + first + b"\0\0" + second + b"\0"
+            return DataRegion(BytesIO(pack("<I", len(payload)) + payload))
+
+        array = SimpleNamespace(type=CIM_TYPES.STRING, array_state=ARRAY_STATES.ARRAY)
+        default = region(b"Cc", b"From")
+        inherited = SimpleNamespace(is_inherited=True)
+        defined = SimpleNamespace(is_inherited=False)
+        base = SimpleNamespace(
+            property_default_values=SimpleNamespace(state=[defined]),
+            class_definition=SimpleNamespace(property_data=default),
+        )
+        leaf = SimpleNamespace(
+            property_default_values=SimpleNamespace(state=[inherited])
+        )
+        leaf.derivation = [base, leaf]
+        instance = SimpleNamespace(data=region(b"To", b"Reply-To"), class_=leaf)
+        prop = SimpleNamespace(type=array, index=0)
+        properties = {}
+        for name, data, uses_default in (
+            ("Headers", instance.data, False),
+            ("Defaults", default, True),
+        ):
+            state = SimpleNamespace(is_initialized=True, use_default_value=uses_default)
+            properties[name] = ClassInstanceProperty(
+                instance, prop, data.get_value(0, array), state
+            )
+        consumer = SimpleNamespace(
+            name="SMTPEventConsumer",
+            super_class_name="__EventConsumer",
+            instances=[SimpleNamespace(key={}, properties=properties)],
+        )
+        namespace = SimpleNamespace(name="root", namespaces=[], classes=[consumer])
+        with patch("dissect.cim.cim.CIM", return_value=SimpleNamespace(root=namespace)):
+            report = self.parse(self.repository("current"))
+        self.assertEqual(report.num_errors, 0, report.last_error)
+        (row,) = self.rows("wmi_repository_object")
+        self.assertEqual(row["properties"]["headers"], ["To", "Reply-To"])
+        self.assertEqual(row["properties"]["defaults"], ["Cc", "From"])
 
     def test_wmi_missing_index_or_mixed_mapping_fails_explicitly(self):
         missing_index = self.repository("missing")

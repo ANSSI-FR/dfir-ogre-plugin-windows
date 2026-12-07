@@ -185,7 +185,7 @@ dependencies = [
 [[package]]
 name = "dfir-ogre-common"
 version = "2.0.0b2"
-source = { git = "https://github.com/ANSSI-FR/dfir-ogre-common.git#34313390be5c566c87544f07fd0949d2186d705e" }
+source = { git = "https://github.com/ANSSI-FR/dfir-ogre-common.git?rev=dc8efd87bd0a01a295b841097a2ca84f2dd38718#dc8efd87bd0a01a295b841097a2ca84f2dd38718" }
 
 [[package]]
 name = "dfir-ogre-plugin-windows"
@@ -214,7 +214,7 @@ requires-dist = [
     { name = "cryptography", specifier = "==46.0.2" },
     { name = "dateutils", specifier = ">=0.6.12" },
     { name = "dfir-jumplist-parser", git = "https://github.com/ANSSI-FR/dfir-jumplist-parser.git" },
-    { name = "dfir-ogre-common", git = "https://github.com/ANSSI-FR/dfir-ogre-common.git" },
+    { name = "dfir-ogre-common", git = "https://github.com/ANSSI-FR/dfir-ogre-common.git?rev=dc8efd87bd0a01a295b841097a2ca84f2dd38718" },
     { name = "dissect-cim", specifier = ">=3.13,<4" },
     { name = "libesedb-python", specifier = "==20260704" },
     { name = "libevt-python", specifier = "==20240421" },

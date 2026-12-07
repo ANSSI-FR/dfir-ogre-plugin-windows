@@ -15,10 +15,8 @@ from dfir_ogre_plugin_windows.common import value
 
 PROCESS_HEADER_PATTERN = re.compile(
     r"""
-    ^(?P<program_name>[a-zA-Z0-9_\-\.]+)\s+          # program name
-    pid:\s*(?P<pid>\d+)\s*$                         # pid (integer)
-    \n
-    Command\s+line:\s*(?P<command_line>.+?)\s*$      # command line
+    ^(?P<program_name>[^\n]+?)[ \t]+pid:[ \t]*(?P<pid>\d+)[ \t]*$
+    (?:\nCommand[ \t]+line:[ \t]*(?P<command_line>[^\n]*))?
     """,
     re.MULTILINE | re.VERBOSE
 )
@@ -58,7 +56,7 @@ class ListDll(OgrePlugin):
 
                     program_name = header.group('program_name')
                     pid = int(header.group('pid'))
-                    command_line = header.group('command_line').strip()
+                    command_line = (header.group('command_line') or '').strip() or None
 
                     # Extract current block
                     start_pos = header.end()

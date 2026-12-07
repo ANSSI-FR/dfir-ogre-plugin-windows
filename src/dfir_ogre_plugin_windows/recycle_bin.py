@@ -84,12 +84,14 @@ class RecycleBin(OgrePlugin):
                     if len(filepath) != filepath_size:
                         raise ValueError("Truncated Recycle Bin path")
 
-                    path = filepath.decode(encoding="utf-16-le")
-                    if "\u0000" not in path or (
-                        header == 2 and not path.endswith("\u0000")
-                    ):
+                    if header == 1:
+                        for end in range(0, len(filepath), 2):
+                            if filepath[end : end + 2] == b"\0\0":
+                                filepath = filepath[: end + 2]
+                                break
+                    if not filepath.endswith(b"\0\0"):
                         raise ValueError("Recycle Bin path is not NUL terminated")
-                    path = path.replace("\u0000", "")
+                    path = filepath.decode("utf-16-le").replace("\u0000", "")
                     tuple.add("path", value(path))
                     output.write(tuple)
 

@@ -68,6 +68,29 @@ class TestSystemTimezoneFallback(TestCase):
         self.assertEqual(report.num_errors, 0)
         self.assertIsNone(report.last_error)
 
+    def test_legacy_batch_uses_a_system_hive_from_the_same_capture(self):
+        run_config = RunConfiguration([])
+        metadata = Metadata("matched")
+        artifact = BatchEntry("artifact.lnk", run_config, metadata)
+        path = os.path.join(DATA_FOLDER, "hive", "SYSTEM.dat")
+        unrelated = BatchEntry(path, run_config, Metadata("unrelated"))
+        matched = BatchEntry(path, run_config, metadata)
+
+        report = RunReport()
+        with self.assertLogs(system_timezone.__name__, level="WARNING"):
+            ((_, zone),) = system_timezone.batch_entry_timezones(
+                [artifact], [unrelated], None, report
+            )
+        self.assertIs(zone, timezone.utc)
+        self.assertEqual(report.num_errors, 1)
+
+        report = RunReport()
+        ((_, zone),) = system_timezone.batch_entry_timezones(
+            [artifact], [unrelated, matched], None, report
+        )
+        self.assertEqual(str(zone), "Europe/Paris")
+        self.assertIsNone(report.last_error)
+
 
 class TestSourceTimezone(TestCase):
     def test_reads_iana_name_from_system_hive(self):

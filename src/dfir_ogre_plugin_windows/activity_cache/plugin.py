@@ -24,6 +24,14 @@ from dfir_ogre_plugin_windows.common import value
 logger = logging.getLogger(__name__)
 
 
+def _decode_text(raw: bytes) -> str | UnicodeDecodeError:
+    # Keep SQLite cursor iteration alive so normalization can report the bad row.
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError as error:
+        return error
+
+
 def _quick_check(connection: sqlite3.Connection) -> None:
     results = tuple(
         str(row[0])
@@ -61,6 +69,7 @@ class ActivityCache(OgrePlugin):
             uri = f"{Path(input_file).resolve().as_uri()}?mode=ro&immutable=1"
             with closing(sqlite3.connect(uri, uri=True)) as connection:
                 connection.row_factory = sqlite3.Row
+                connection.text_factory = _decode_text
                 connection.execute("PRAGMA query_only=ON")
                 _quick_check(connection)
                 parsed = parse_activity_cache(connection)

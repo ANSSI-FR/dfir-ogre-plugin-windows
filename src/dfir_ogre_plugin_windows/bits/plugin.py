@@ -18,23 +18,15 @@ from dfir_ogre_common import (
 from .ese import ESE_SIGNATURE, iter_ese_jobs, read_ese_state
 from .legacy import iter_legacy_jobs
 from .model import BitsFile
-from ..common import value
+from ..common import record_from_fields
 
 logger = logging.getLogger(__name__)
-
-
-def _record(fields: dict) -> Record:
-    record = Record()
-    for name, data in fields.items():
-        if data is not None:
-            record.add(name, value(data))
-    return record
 
 
 def _file_record(
     file: BitsFile, source: dict, job_id: str | None = None, index: int | None = None
 ) -> Record:
-    record = _record(
+    record = record_from_fields(
         {
             **source,
             "job_id": job_id,
@@ -111,7 +103,7 @@ class BitsQueue(OgrePlugin):
         for job in jobs:
             origin = {**source, "evidence_state": job.evidence_state}
             job_output.write(
-                _record(
+                record_from_fields(
                     {
                         **origin,
                         "job_id": job.job_id,

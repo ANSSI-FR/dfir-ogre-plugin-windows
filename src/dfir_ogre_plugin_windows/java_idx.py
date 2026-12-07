@@ -51,9 +51,7 @@ class JavaIdx(OgrePlugin):
                     if busy or incomplete:
                         tuple.add("is_incomplete", value(True))
 
-                    idx_version = int.from_bytes(
-                        input.read(4), byteorder="big", signed=False
-                    )
+                    idx_version = read_uint(input, 4)
 
                     # idx_version is the file version
                     if idx_version not in [602, 603, 604, 605]:
@@ -66,7 +64,7 @@ class JavaIdx(OgrePlugin):
                     else:
                         # IDX 6.03 and 6.04 have 16 unused bytes before the structure.
                         if idx_version in [603, 604]:
-                            self._unused_603_604 = input.read(16)
+                            read_exact(input, 16)
 
                         field_count = self.process_section_605(input, tuple)
 
@@ -86,10 +84,8 @@ class JavaIdx(OgrePlugin):
     def parse_request(self, input, record, field_count):
         tzdict = dict()
         for _ in range(0, field_count):
-            field_size = int.from_bytes(input.read(2), byteorder="big", signed=False)
-            field_name = input.read(field_size).decode()
-            value_size = int.from_bytes(input.read(2), byteorder="big", signed=False)
-            value_str = input.read(value_size).decode()
+            field_name = parse_string(input)
+            value_str = parse_string(input)
 
             if field_name == "date":
                 try:
@@ -165,10 +161,10 @@ class JavaIdx(OgrePlugin):
 
     def process_section_602(self, input: BufferedReader, tuple: Record) -> int:
         # ignore the first two bytes
-        _skip = input.read(2)
+        read_exact(input, 2)
         tuple.add("is_shortcut", value(parse_bool(input)))
 
-        content_length = int.from_bytes(input.read(4), byteorder="big", signed=False)
+        content_length = read_uint(input, 4)
         tuple.add("content_length", value(content_length))
         tuple.add("last_modified_date", value(parse_date(input)))
         tuple.add("expiration_date", value(parse_date(input)))
@@ -176,12 +172,12 @@ class JavaIdx(OgrePlugin):
         tuple.add("url", value(parse_string(input)))
         tuple.add("namespace", value(parse_string(input)))
 
-        return int.from_bytes(input.read(4), byteorder="big", signed=False)
+        return read_uint(input, 4)
 
     def process_section_605(self, input: BufferedReader, tuple: Record) -> int:
         tuple.add("is_shortcut", value(parse_bool(input)))
 
-        content_length = int.from_bytes(input.read(4), byteorder="big", signed=False)
+        content_length = read_uint(input, 4)
         tuple.add("content_length", value(content_length))
         tuple.add("last_modified_date", value(parse_date(input)))
         tuple.add("expiration_date", value(parse_date(input)))
@@ -195,7 +191,7 @@ class JavaIdx(OgrePlugin):
             tuple.add("url", value(parse_string(input)))
             tuple.add("namespace", value(parse_string(input)))
             tuple.add("ip_address", value(parse_string(input)))
-            field_count = int.from_bytes(input.read(4), byteorder="big", signed=False)
+            field_count = read_uint(input, 4)
 
         except ValueError:
             tuple.add("url", value("Unknown"))
@@ -204,18 +200,29 @@ class JavaIdx(OgrePlugin):
         return field_count
 
 
+def read_exact(input: BufferedReader, size: int) -> bytes:
+    data = input.read(size)
+    if len(data) != size:
+        raise EOFError("Truncated Java IDX field")
+    return data
+
+
+def read_uint(input: BufferedReader, size: int) -> int:
+    return int.from_bytes(read_exact(input, size), byteorder="big")
+
+
 def parse_string(input: BufferedReader) -> str:
-    value_size = int.from_bytes(input.read(2), byteorder="big", signed=False)
-    return input.read(value_size).decode()
+    value_size = read_uint(input, 2)
+    return read_exact(input, value_size).decode()
 
 
 def parse_date(input: BufferedReader) -> datetime:
-    date_ms = int.from_bytes(input.read(8), byteorder="big", signed=False)
+    date_ms = read_uint(input, 8)
     return datetime.fromtimestamp(date_ms / 1000.0, tz=timezone.utc)
 
 
 def parse_bool(input: BufferedReader) -> bool:
-    val = int.from_bytes(input.read(1), byteorder="big", signed=False)
+    val = read_uint(input, 1)
     if val > 0:
         return True
     return False

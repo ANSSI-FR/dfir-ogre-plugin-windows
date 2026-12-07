@@ -201,15 +201,16 @@ class BrowserSemanticsTest(TestCase):
                     start_time INTEGER, end_time INTEGER, state INTEGER,
                     danger_type INTEGER, interrupt_reason INTEGER, opened INTEGER
                 );
-                CREATE TABLE downloads_url_chains (id INTEGER, url TEXT);
+                CREATE TABLE downloads_url_chains (id INTEGER, chain_index INTEGER, url TEXT);
                 INSERT INTO downloads VALUES
                     (10, 'C:\\Downloads\\complete.zip', 5000000123, 5000000123,
                      13348540800123000, 13348540802456000, 1, 0, 0, 1),
                     (20, 'C:\\Downloads\\interrupted.zip', 4096, 8192,
-                     13348540803789000, NULL, 2, 4, 21, 0);
+                     13348540803789000, 0, 2, 4, 21, 0);
                 INSERT INTO downloads_url_chains VALUES
-                    (10, 'https://download.example/complete.zip'),
-                    (20, 'https://download.example/interrupted.zip');
+                    (10, 0, 'https://download.example/complete.zip'),
+                    (20, 1, 'https://redirect.example/interrupted.zip'),
+                    (20, 0, 'https://download.example/interrupted.zip');
                 """
             )
         events = self.parse_browser(
@@ -219,6 +220,7 @@ class BrowserSemanticsTest(TestCase):
                 {
                     "target_path": r"C:\Downloads\complete.zip",
                     "url": "https://download.example/complete.zip",
+                    "url_chain": '["https://download.example/complete.zip"]',
                     "received_bytes": 5000000123,
                     "total_bytes": 5000000123,
                     "start_time": "2024-01-01T00:00:00.123000+00:00",
@@ -231,6 +233,7 @@ class BrowserSemanticsTest(TestCase):
                 {
                     "target_path": r"C:\Downloads\interrupted.zip",
                     "url": "https://download.example/interrupted.zip",
+                    "url_chain": '["https://download.example/interrupted.zip","https://redirect.example/interrupted.zip"]',
                     "received_bytes": 4096,
                     "total_bytes": 8192,
                     "start_time": "2024-01-01T00:00:03.789000+00:00",
@@ -285,7 +288,9 @@ class BrowserSemanticsTest(TestCase):
                 );
                 INSERT INTO moz_places VALUES
                     (10, 'https://download.example/complete.zip'),
-                    (20, 'https://download.example/canceled.zip');
+                    (20, 'https://download.example/canceled.zip'),
+                    (30, 'https://download.example/missing.zip'),
+                    (40, 'https://download.example/damaged.zip');
                 INSERT INTO moz_anno_attributes VALUES
                     (1, 'downloads/destinationFileURI'),
                     (2, 'downloads/metaData');
@@ -308,6 +313,9 @@ class BrowserSemanticsTest(TestCase):
                         ),
                         1704067202456000,
                     ),
+                    (30, 1, "file:///Downloads/missing.zip", 1704067200123000),
+                    (40, 1, "file:///Downloads/damaged.zip", 1704067200123000),
+                    (40, 2, "{truncated", 1704067200123000),
                     (20, 1, "file:///Downloads/canceled.zip", 1704067203789000),
                     (
                         20,
@@ -340,6 +348,18 @@ class BrowserSemanticsTest(TestCase):
                     "state": 3,
                     "deleted": True,
                 },
+                *[
+                    {
+                        "target_path": f"file:///Downloads/{name}.zip",
+                        "url": f"https://download.example/{name}.zip",
+                        "total_bytes": None,
+                        "start_time": "2024-01-01T00:00:00.123000+00:00",
+                        "end_time": None,
+                        "state": None,
+                        "deleted": None,
+                    }
+                    for name in ("missing", "damaged")
+                ],
             ],
             [
                 (
@@ -352,6 +372,10 @@ class BrowserSemanticsTest(TestCase):
                     "end_time",
                     "2024-01-01T00:00:02.456000+00:00",
                 ),
+                *[
+                    (f"https://download.example/{name}.zip", "start_time", "2024-01-01T00:00:00.123000+00:00")
+                    for name in ("missing", "damaged")
+                ],
                 (
                     "https://download.example/canceled.zip",
                     "start_time",

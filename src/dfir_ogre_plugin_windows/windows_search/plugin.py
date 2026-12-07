@@ -84,9 +84,9 @@ def _parse_database(
         try:
             file_format = _format(path, name)
             rows = (
-                iter_ese_search(path, _PROPERTIES)
+                iter_ese_search(path, _PROPERTIES, report.add_error)
                 if file_format == "ese"
-                else iter_sqlite_search(path, _PROPERTIES)
+                else iter_sqlite_search(path, _PROPERTIES, report.add_error)
             )
             for data_type, fields in stack.enter_context(closing(rows)):
                 output = outputs.get(data_type)
@@ -96,7 +96,7 @@ def _parse_database(
                     )
                     outputs[data_type] = output
                 output.write(_make_record(fields, name, file_format))
-        except (OSError, sqlite3.Error, ValueError) as error:
+        except (OSError, RuntimeError, sqlite3.Error, ValueError) as error:
             report.add_error(f"Windows Search {path}: {error}")
         for output in outputs.values():
             report.add_output_report(output.get_report())

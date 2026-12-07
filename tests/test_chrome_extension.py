@@ -15,7 +15,7 @@ os.makedirs(TEMP_FOLDER, exist_ok=True)
 
 
 class TestChromeExtension(TestCase):
-    def parse_manifest(self, input_file, base_output_name):
+    def parse_manifest(self, input_file, base_output_name, original_filename=None):
         plugin_file = os.path.join(CONF_FOLDER, "chrome_extension.xml")
         output_file = os.path.join(
             TEMP_FOLDER, base_output_name + ".chrome_extension.jsonl"
@@ -36,11 +36,13 @@ class TestChromeExtension(TestCase):
             parser.description().command,  # type: ignore
         )
 
+        metadata = Metadata("test")
+        metadata.original_filename = original_filename
         report = parser.parse(
             input_file,
             plugin_file,
             RunConfiguration([output_config]),
-            Metadata("test"),
+            metadata,
         )
         self.assertEqual(None, report.last_error)
         self.assertEqual(report.output_reports[0].file_reports[0].num_lines, 1)
@@ -109,6 +111,18 @@ class TestChromeExtension(TestCase):
                 "child-src 'none'; worker-src 'none'; object-src 'none'"
             ),
         )
+
+    def test_collected_edge_manifest_uses_original_profile_path(self):
+        input_file = os.path.join(DATA_FOLDER, "browser_extension", "chrome_manifest.json")
+        source = (
+            r"C:\Users\alice\AppData\Local\Microsoft\Edge\User Data\Default"
+            r"\Extensions\abcdefghijklmnopabcdefghijklmnop\4.9.112_0\manifest.json"
+        )
+        extension = self.parse_manifest(input_file, "edge", source)
+        self.assertEqual(extension["manifest_path"], source)
+        self.assertEqual(extension["browser"], "edge")
+        self.assertEqual(extension["extension_id"], "abcdefghijklmnopabcdefghijklmnop")
+        self.assertEqual(extension["version_directory"], "4.9.112_0")
 
     def test_chrome_manifest_v2(self):
         input_file = os.path.join(

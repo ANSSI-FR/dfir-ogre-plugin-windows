@@ -191,6 +191,21 @@ class WindowsSearchEseTest(TestCase):
             ],
         )
 
+    def test_bad_property_schema_preserves_gather(self):
+        db = Mock(spec=pyesedb.file)
+        db.get_table_by_name.side_effect = {
+            "SystemIndex_PropertyStore": _table(["Unknown"], []),
+            "SystemIndex_Gthr": _table(["DocumentID"], [_record(123)]),
+        }.get
+        errors = []
+        with patch.object(pyesedb, "file", return_value=db):
+            rows = list(
+                iter_ese_search(Path("Windows.edb"), _PROPERTIES, errors.append)
+            )
+        self.assertEqual(rows, [("windows_search_gather", {"work_id": 123})])
+        self.assertEqual(len(errors), 1)
+        self.assertIn("workid", errors[0])
+
     def test_rejects_an_unrelated_ese_database(self):
         with self.assertRaisesRegex(ValueError, "Windows Search"):
             self._parse({})

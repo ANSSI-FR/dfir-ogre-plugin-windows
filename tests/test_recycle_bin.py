@@ -231,6 +231,17 @@ class TestRecycleBinStructure(TestCase):
             self.assert_invalid_payload(payload)
         self.assertFalse(native_input.oversized_read)
 
+    def test_version_one_ignores_slack_after_the_path_terminator(self):
+        header = struct.pack("<QQQ", 1, 572, 133486382450000000)
+        path = "C:\\good.txt\0".encode("utf-16-le")
+        for slack in ("SLACK".encode("utf-16-le"), b"\x00\xd8"):
+            with self.subTest(slack=slack):
+                report, rows = self.parse_payload(
+                    header + (path + slack).ljust(520, b"\0")
+                )
+                self.assertEqual(report.num_errors, 0, report.last_error)
+                self.assertEqual([row["path"] for row in rows], [r"C:\good.txt"])
+
     def test_rejects_paths_without_utf16_terminator(self):
         for version in (1, 2):
             with self.subTest(version=version):

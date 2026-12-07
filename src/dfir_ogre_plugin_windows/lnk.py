@@ -336,9 +336,6 @@ def parse_object(
         else:
             list_parser = parser_tree.get_parser(key)
             if list_parser:
-                if item:
-                    list_parser.parse(str(item), record)
-                else:
-                    record.add(key, Value.Null())
+                list_parser.parse(None if item in (None, "") else str(item), record)
 
     return record

@@ -1,5 +1,7 @@
 import json
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from dfir_ogre_common import (
@@ -20,6 +22,49 @@ os.makedirs(TEMP_FOLDER, exist_ok=True)
 
 class ListDllTest(TestCase):
     """Tests for the ListDLLs text parser."""
+
+    def test_dlls_belong_to_their_pid_when_names_contain_spaces_or_commands_are_absent(
+        self,
+    ):
+        with TemporaryDirectory() as temp:
+            path = Path(temp, "ListDLLs.txt")
+            path.write_text(
+                "first.exe pid: 1\nCommand line: first.exe\n"
+                "0x0000000000000011 0x11 first.dll\n"
+                "Second App.exe pid: 2\nCommand line: Second App.exe\n"
+                "0x0000000000000022 0x22 second.dll\n"
+                "third.exe pid: 3\n0x0000000000000033 0x33 third.dll\n"
+            )
+            config = RunConfiguration(
+                [OutputConfiguration("test", temp, with_timeline=False)]
+            )
+            report = ListDll().parse(
+                str(path),
+                os.path.join(CONF_FOLDER, "list_dll.xml"),
+                config,
+                Metadata("test"),
+            )
+            self.assertIsNone(report.last_error)
+            rows = [
+                json.loads(line)
+                for line in Path(temp, "test.listdlls.jsonl").read_text().splitlines()
+            ]
+            self.assertEqual(
+                [
+                    (
+                        row["pid"],
+                        row["process_name"],
+                        row.get("command_line"),
+                        row["path"],
+                    )
+                    for row in rows
+                ],
+                [
+                    (1, "first.exe", "first.exe", "first.dll"),
+                    (2, "Second App.exe", "Second App.exe", "second.dll"),
+                    (3, "third.exe", None, "third.dll"),
+                ],
+            )
 
     def test_timeline_include_undated_emits_all_list_dll_rows(self):
         plugin_file = os.path.join(CONF_FOLDER, "list_dll.xml")

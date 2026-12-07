@@ -123,7 +123,7 @@ def iter_ese_jobs(
             references = []
             if blob is not None:
                 try:
-                    job, references = decode_ese_job(blob, job_id)
+                    job, references = decode_ese_job(blob, job_id, on_error)
                 except ValueError as error:
                     on_error(f"BITS ESE Jobs row {job_id}: {error}")
             for file_id in references:

@@ -103,6 +103,21 @@ class TestWindowsSearchIndex(TestCase):
         self.assertEqual(path.read_bytes(), original)
         self.assertFalse((self.root / "index.data-shm").exists())
 
+    def test_bad_property_schema_preserves_gather_in_same_database(self):
+        path = self.root / "Windows.db"
+        with closing(sqlite3.connect(path)) as db:
+            db.executescript("""
+                CREATE TABLE SystemIndex_1_PropertyStore_Metadata (Id, Name);
+                CREATE TABLE SystemIndex_1_PropertyStore (WorkId, ColumnId, Value);
+                CREATE TABLE SystemIndex_Gthr (DocumentID INTEGER);
+                INSERT INTO SystemIndex_Gthr VALUES (123);
+            """)
+        report = self.parse(self.entry(path))
+        self.assertEqual(report.num_errors, 1)
+        self.assertIn("StorageType", report.last_error)
+        (row,) = self.rows("index.windows_search_gather.jsonl")
+        self.assertEqual(row["work_id"], 123)
+
     def test_bad_index_keeps_other_gather_records(self):
         broken = self.root / "broken.data"
         broken.write_bytes(b"damaged index")

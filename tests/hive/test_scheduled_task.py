@@ -3,6 +3,7 @@ import os
 import time
 import xml.etree.ElementTree as ET
 from datetime import timezone
+from types import SimpleNamespace
 from unittest import TestCase
 from zoneinfo import ZoneInfo
 
@@ -11,7 +12,9 @@ from dfir_ogre_common import (
     Metadata,
     OgreBatchedPlugin,
     OutputConfiguration,
+    Record,
     RunConfiguration,
+    RunReport,
 )
 
 from dfir_ogre_plugin_windows import RegScheduledTask
@@ -29,6 +32,57 @@ def bstr(text: str) -> bytes:
 
 
 class TestScheduledTask(TestCase):
+    def parse_task_fields(self, *task_values):
+        tasks = [
+            SimpleNamespace(
+                name="{00112233-4455-6677-8899-aabbccddeeff}",
+                path="task",
+                mtime=None,
+                security_descriptor=SimpleNamespace(to_record=Record),
+                value_data=values.get,
+                value=lambda _name: None,
+            )
+            for values in task_values
+        ]
+        cache = SimpleNamespace(
+            sub_key=lambda _name: SimpleNamespace(sub_keys=lambda: tasks),
+            sub_path=lambda _path: None,
+        )
+        rows = []
+        RegScheduledTask().parse_key(
+            SimpleNamespace(write=rows.append), cache, RunReport(), timezone.utc
+        )
+        return [json.loads(row.to_string()) for row in rows]
+
+    def test_reads_consecutive_exec_actions(self):
+        def action(command):
+            return (
+                b"\x66\x66" + bstr("") + bstr(command) + bstr("") + bstr("") + b"\0\0"
+            )
+
+        payload = b"\x03\x00" + bstr("Author")
+        (row,) = self.parse_task_fields(
+            {"Actions": payload + action("first.exe") + action("second.exe")}
+        )
+        self.assertEqual(
+            [action["exec_command"] for action in row["actions"]],
+            ["first.exe", "second.exe"],
+        )
+
+    def test_incomplete_registration_date_stays_raw(self):
+        (row,) = self.parse_task_fields({"Date": "12:34:56"})
+        self.assertIsNone(row.get("registration_date_local"))
+        self.assertEqual(row["registration_date_raw"], "12:34:56")
+
+    def test_invalid_registration_date_does_not_stop_later_tasks(self):
+        bad, good = self.parse_task_fields(
+            {"Date": "not recorded"}, {"Date": "2024-01-02T03:04:05"}
+        )
+        self.assertEqual(bad["registration_date_raw"], "not recorded")
+        self.assertEqual(
+            good["registration_date_local"], "2024-01-02T03:04:05.000000+00:00"
+        )
+
     def test_only_key_security_mapping_uses_plural_ace_arrays(self):
         plugin_file = os.path.join(CONF_FOLDER, "scheduled_task.xml")
         root = ET.parse(plugin_file).getroot()

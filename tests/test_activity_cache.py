@@ -85,6 +85,21 @@ class ActivityCacheTest(TestCase):
             for file_report in output_report.file_reports
         )
 
+    def test_bad_text_and_out_of_range_integer_do_not_hide_valid_rows(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            path = root / "ActivitiesCache.db"
+            with closing(sqlite3.connect(path)) as connection:
+                connection.executescript("""
+                    CREATE TABLE Activity(Id, Priority, AppId);
+                    INSERT INTO Activity VALUES
+                       ('a', 1, 'first'), ('b', 1e80, 'bad number'),
+                       ('c', 1, CAST(x'80' AS TEXT)), ('d', 2, 'last');
+                """)
+            report = self.parse(path, root)
+            self.assertEqual(report.num_errors, 2, report.last_error)
+            self.assertEqual([row["id"] for row in self.read_output(root)], ["a", "d"])
+
     def test_plugin_uses_fallback_timestamp_and_typed_values(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)

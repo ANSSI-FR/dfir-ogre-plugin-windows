@@ -63,14 +63,16 @@ class Prefetch(OgrePlugin):
                         )
                         tuple.add("volume_count", value(prefetch.number_of_volumes))
 
-                        files = self.parse_files(prefetch)
-                        tuple.add("files", Value.Array(files))
-
-                        volumes = []
-                        path_hints = []
-                        self.parse_volumes(prefetch, volumes, path_hints)
-                        tuple.add("volumes", Value.Array(volumes))
-                        tuple.add("path_hints", Value.Array(path_hints))
+                        if i == 0:
+                            files = Value.Array(self.parse_files(prefetch))
+                            volumes = []
+                            path_hints = []
+                            self.parse_volumes(prefetch, volumes, path_hints)
+                            volume_values = Value.Array(volumes)
+                            path_values = Value.Array(path_hints)
+                        tuple.add("files", files)
+                        tuple.add("volumes", volume_values)
+                        tuple.add("path_hints", path_values)
 
                         output.write(tuple)
 

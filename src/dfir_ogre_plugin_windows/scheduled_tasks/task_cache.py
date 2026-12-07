@@ -1,10 +1,12 @@
 import logging
+import re
 from dataclasses import dataclass
 from datetime import datetime, timezone, tzinfo
+from io import BytesIO
 from typing import Dict, List, Optional
 from uuid import UUID
 
-from dateutil import parser as date_parser
+from dateutil.parser import isoparse
 from dfir_ogre_common import (
     BatchEntry,
     OgreBatchedPlugin,
@@ -34,6 +36,11 @@ from dfir_ogre_plugin_windows.system_timezone import (
 )
 
 logger = logging.getLogger(__name__)
+
+_REGISTRATION_DATETIME = re.compile(
+    r"[0-9]{4}-[0-9]{2}-[0-9]{2}[T ][0-9]{2}:[0-9]{2}:[0-9]{2}"
+    r"(?:\.[0-9]+)?(?:Z|[+-][0-9]{2}:[0-9]{2})?"
+)
 
 
 @dataclass
@@ -69,10 +76,16 @@ def registration_date_to_utc(
     registration_date: str,
     source_timezone: tzinfo | None,
 ) -> datetime | None:
-    parsed = date_parser.parse(registration_date)
-    if parsed.tzinfo is None:
-        return unambiguous_utc(parsed, source_timezone)
-    return parsed.astimezone(timezone.utc)
+    timestamp = registration_date.strip()
+    if not _REGISTRATION_DATETIME.fullmatch(timestamp):
+        return None
+    try:
+        parsed = isoparse(timestamp)
+        if parsed.tzinfo is None:
+            return unambiguous_utc(parsed, source_timezone)
+        return parsed.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
+        return None
 
 
 class RegScheduledTask(OgreBatchedPlugin):
@@ -165,7 +178,10 @@ class RegScheduledTask(OgreBatchedPlugin):
             tuple.add("data", value(data))
 
             registration_date_local = task.value_data("Date")
-            if registration_date_local:
+            if isinstance(registration_date_local, str) and registration_date_local:
+                tuple.add(
+                    "registration_date_raw", Value.String(registration_date_local)
+                )
                 registration_date = registration_date_to_utc(
                     registration_date_local,
                     timezone_info,
@@ -216,36 +232,16 @@ class RegScheduledTask(OgreBatchedPlugin):
 
             actions_data = task.value_data("Actions")
             actions: List[Value] = []
-            if actions_data and len(actions_data) > 0x6:
-                version = int.from_bytes(
-                    actions_data[:0x2], byteorder="little", signed=False
-                )
-                if version >= 2:
-                    context_size = int.from_bytes(
-                        actions_data[0x2:0x6], byteorder="little", signed=False
-                    )
-                    self.actions_context = actions_data[
-                        0x6 : 0x6 + context_size
-                    ].decode("utf-16-le")
-                    index = 0x6 + context_size
-                else:
-                    index = 0x2
-                action_size = len(actions_data)
-                while index < action_size:
-                    actions.append(parse_task_action(actions_data[index:]))
-                    # index of next actions
-                    next_index = [
-                        i
-                        for i in (
-                            actions_data[index:].find(b"\x66\x66"),
-                            actions_data[index:].find(b"\x77\x77"),
-                            actions_data[index:].find(b"\x88\x88"),
-                            actions_data[index:].find(b"\x99\x99"),
-                        )
-                        if i > 0
-                    ]
-                    # go to next lowest, default to size
-                    index = index + min(next_index, default=action_size)
+            if isinstance(actions_data, bytes) and actions_data:
+                stream = BytesIO(actions_data)
+                try:
+                    version = int.from_bytes(_read_exact(stream, 2), "little")
+                    if version >= 2:
+                        _read_action_string(stream)  # Principal context
+                    while stream.tell() < len(actions_data):
+                        actions.append(Value.Object(_read_task_action(stream, version)))
+                except ValueError as error:
+                    report.add_error(f"{task.path}: {error}")
 
             if actions:
                 tuple.add("actions", Value.Array(actions))
@@ -278,180 +274,74 @@ class RegScheduledTask(OgreBatchedPlugin):
             output.write(tuple)
 
 
-def parse_task_action(data: bytes) -> Value:
-    return Value.Object(decode_task_action(data))
+def _read_exact(stream: BytesIO, size: int) -> bytes:
+    data = stream.read(size)
+    if len(data) != size:
+        raise ValueError("Truncated scheduled task action")
+    return data
+
+
+def _read_action_string(stream: BytesIO) -> str:
+    size = int.from_bytes(_read_exact(stream, 4), "little")
+    return _read_exact(stream, size).decode("utf-16-le")
+
+
+def _read_task_action(stream: BytesIO, version: int | None) -> Record:
+    kind = int.from_bytes(_read_exact(stream, 2), "little")
+    record = Record()
+    if action_id := _read_action_string(stream):
+        record.add("action_id", Value.String(action_id))
+
+    if kind == 0x6666:
+        record.add("action_type", Value.String("Exec"))
+        fields = ("exec_command", "exec_arguments", "exec_working_dir")
+    elif kind == 0x7777:
+        record.add("action_type", Value.String("ComHandler"))
+        class_id = UUID(bytes_le=_read_exact(stream, 16))
+        record.add("com_classid", Value.String(str(class_id)))
+        fields = ("com_data",)
+    elif kind == 0x8888:
+        record.add("action_type", Value.String("SendEmail"))
+        fields = (
+            "email_from",
+            "email_to",
+            "email_cc",
+            "email_bcc",
+            "email_replyto",
+            "email_server",
+            "email_subject",
+            "email_body",
+        )
+    elif kind == 0x9999:
+        record.add("action_type", Value.String("ShowMessage"))
+        fields = ("message_body", "message_title")
+    else:
+        raise ValueError(f"Unknown scheduled task action type {kind:#06x}")
+
+    for field in fields:
+        if text := _read_action_string(stream):
+            record.add(field, Value.String(text))
+
+    if kind == 0x6666 and version is not None and version >= 3:
+        _read_exact(stream, 2)  # Action flags
+    elif kind == 0x8888:
+        count = int.from_bytes(_read_exact(stream, 4), "little")
+        attachments = []
+        for _ in range(count):
+            if attachment := _read_action_string(stream):
+                attachments.append(Value.String(attachment))
+        if attachments:
+            record.add("email_attachments", Value.Array(attachments))
+        if version is not None:
+            header_count = int.from_bytes(_read_exact(stream, 4), "little")
+            for _ in range(header_count):
+                _read_action_string(stream)  # Header name
+                _read_action_string(stream)  # Header value
+    return record
 
 
 def decode_task_action(data: bytes) -> Record:
-    task_action = Record()
-
-    cursor = 0x2
-    # get action_id
-    bstr_size = int.from_bytes(
-        data[cursor : cursor + 4], byteorder="little", signed=False
-    )
-    if bstr_size > 0:
-        action_id = data[cursor + 4 : cursor + 4 + bstr_size].decode("utf-16-le")
-        task_action.add("action_id", value(action_id))
-
-    cursor += 4 + bstr_size
-    # if action type = command
-    if data[:0x2] == b"\x66\x66":
-        task_action.add("action_type", value("Exec"))
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            exec_command = data[cursor + 4 : cursor + 4 + bstr_size].decode("utf-16-le")
-            task_action.add("exec_command", value(exec_command))
-
-        cursor += 4 + bstr_size
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            exec_arguments = data[cursor + 4 : cursor + 4 + bstr_size].decode(
-                "utf-16-le"
-            )
-            task_action.add("exec_arguments", value(exec_arguments))
-
-        cursor += 4 + bstr_size
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            exec_working_dir = data[cursor + 4 : cursor + 4 + bstr_size].decode(
-                "utf-16-le"
-            )
-            task_action.add("exec_working_dir", value(exec_working_dir))
-
-    # else if action type = comhandler
-    elif data[:0x2] == b"\x77\x77":
-        task_action.add("action_type", value("ComHandler"))
-        # handle com_classid
-        byte_task = data[cursor : cursor + 0x10]
-        com_classid = str(UUID(bytes_le=byte_task))
-        task_action.add("com_classid", value(com_classid))
-
-        cursor += 0x10
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            com_data = data[cursor + 4 : cursor + 4 + bstr_size].decode("utf-16-le")
-            task_action.add("com_data", value(com_data))
-
-    # else if action type = email
-    elif data[:0x2] == b"\x88\x88":
-        task_action.add("action_type", value("SendEmail"))
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            email_from = data[cursor + 4 : cursor + 4 + bstr_size].decode("utf-16-le")
-            task_action.add("email_from", value(email_from))
-
-        cursor += 4 + bstr_size
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            email_to = data[cursor + 4 : cursor + 4 + bstr_size].decode("utf-16-le")
-            task_action.add("email_to", value(email_to))
-
-        cursor += 4 + bstr_size
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            email_cc = data[cursor + 4 : cursor + 4 + bstr_size].decode("utf-16-le")
-            task_action.add("email_cc", value(email_cc))
-
-        cursor += 4 + bstr_size
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            email_bcc = data[cursor + 4 : cursor + 4 + bstr_size].decode("utf-16-le")
-            task_action.add("email_bcc", value(email_bcc))
-
-        cursor += 4 + bstr_size
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            email_replyto = data[cursor + 4 : cursor + 4 + bstr_size].decode(
-                "utf-16-le"
-            )
-            task_action.add("email_replyto", value(email_replyto))
-
-        cursor += 4 + bstr_size
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            email_server = data[cursor + 4 : cursor + 4 + bstr_size].decode("utf-16-le")
-            task_action.add("email_server", value(email_server))
-
-        cursor += 4 + bstr_size
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            email_subject = data[cursor + 4 : cursor + 4 + bstr_size].decode(
-                "utf-16-le"
-            )
-            task_action.add("email_subject", value(email_subject))
-
-        cursor += 4 + bstr_size
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            email_body = data[cursor + 4 : cursor + 4 + bstr_size].decode("utf-16-le")
-            task_action.add("email_body", value(email_body))
-
-        cursor += 4 + bstr_size
-        num_attachments = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        cursor += 4
-        email_attachments = []
-        for _ in range(num_attachments):
-            bstr_size = int.from_bytes(
-                data[cursor : cursor + 4], byteorder="little", signed=False
-            )
-            if bstr_size > 0:
-                attachment = data[cursor + 4 : cursor + 4 + bstr_size].decode(
-                    "utf-16-le"
-                )
-                email_attachments.append(value(attachment))
-            cursor += 4 + bstr_size
-
-        if email_attachments:
-            task_action.add("email_attachments", Value.Array(email_attachments))
-
-    # else if action type = messagebox
-    elif data[:0x2] == b"\x99\x99":
-        task_action.add("action_type", value("ShowMessage"))
-
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            message_body = data[cursor + 4 : cursor + 4 + bstr_size].decode("utf-16-le")
-            task_action.add("message_body", value(message_body))
-
-        cursor += 4 + bstr_size
-        bstr_size = int.from_bytes(
-            data[cursor : cursor + 4], byteorder="little", signed=False
-        )
-        if bstr_size > 0:
-            message_title = data[cursor + 4 : cursor + 4 + bstr_size].decode(
-                "utf-16-le"
-            )
-            task_action.add("message_title", value(message_title))
-    return task_action
+    return _read_task_action(BytesIO(data), None)
 
 
 def process_dyninfo(reg_value: RegValue, record: Record):

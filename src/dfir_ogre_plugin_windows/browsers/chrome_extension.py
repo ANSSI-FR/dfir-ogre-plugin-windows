@@ -2,7 +2,7 @@ import hashlib
 import json
 import logging
 import re
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Dict, List, Optional, Tuple
 
 from dfir_ogre_common import (
@@ -19,6 +19,8 @@ from dfir_ogre_common import (
 
 from dfir_ogre_plugin_windows.common import value
 from typing_extensions import override
+
+from .chromium import chromium_browser
 
 logger = logging.getLogger(__name__)
 
@@ -58,6 +60,7 @@ class ChromeExtension(OgrePlugin):
                 record = self._manifest_record(
                     extension,
                     manifest_path,
+                    metadata.original_filename or str(manifest_path),
                     hashlib.sha256(manifest_bytes).hexdigest(),
                 )
                 output.write(record)
@@ -77,11 +80,13 @@ class ChromeExtension(OgrePlugin):
         self,
         extension: Dict[str, object],
         manifest_path: Path,
+        source_path: str,
         manifest_sha256: str,
     ) -> Record:
         record = Record()
 
-        extension_id, version_directory = self._extension_location(manifest_path)
+        source = PureWindowsPath(source_path)
+        extension_id, version_directory = self._extension_location(source)
         manifest_version = self._integer(extension.get("manifest_version"))
         default_locale = self._string(extension.get("default_locale"))
         messages = self._locale_messages(manifest_path, default_locale)
@@ -94,9 +99,9 @@ class ChromeExtension(OgrePlugin):
 
         description = self._localized_string(extension.get("description"), messages)
 
-        record.add("browser", value("chrome"))
+        record.add("browser", value(chromium_browser(source, default="chrome")))
         record.add("extension_id", value(extension_id))
-        record.add("manifest_path", value(str(manifest_path)))
+        record.add("manifest_path", value(source_path))
         record.add("manifest_sha256", value(manifest_sha256))
         record.add("version_directory", value(version_directory))
         record.add("manifest_version", value(manifest_version))
@@ -223,7 +228,7 @@ class ChromeExtension(OgrePlugin):
         return None, None
 
     @staticmethod
-    def _extension_location(manifest_path: Path) -> Tuple[Optional[str], Optional[str]]:
+    def _extension_location(manifest_path: PureWindowsPath) -> Tuple[Optional[str], Optional[str]]:
         extension_id = manifest_path.parent.parent.name
         extensions_directory = manifest_path.parent.parent.parent.name
         if (

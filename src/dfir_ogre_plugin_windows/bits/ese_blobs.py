@@ -1,5 +1,6 @@
 """Decode the active Jobs and Files values in a BITS ESE store."""
 
+from collections.abc import Callable
 from uuid import UUID
 
 from .model import BitsFile, BitsJob
@@ -14,7 +15,9 @@ from .records import (
 _FILE_MARKER = UUID("519ecfe4-d946-4397-b73e-268513051ab2").bytes_le
 
 
-def decode_ese_job(payload: bytes, job_id: str) -> tuple[BitsJob, list[str]]:
+def decode_ese_job(
+    payload: bytes, job_id: str, on_error: Callable[[str], None] | None = None
+) -> tuple[BitsJob, list[str]]:
     # The row starts with a format GUID followed by the queue job control.
     reader = QueueRecord(payload, 16)
     job = decode_job_control(reader)
@@ -32,7 +35,12 @@ def decode_ese_job(payload: bytes, job_id: str) -> tuple[BitsJob, list[str]]:
     references = [reader.guid() for _ in range(count)]
     reader.skip(len(TRANSFER_MARKER))
     # The ESE queue stores 21 bytes for each entry in the job's error list.
-    decode_job_times(reader, job, error_size=21)
+    try:
+        decode_job_times(reader, job, error_size=21)
+    except ValueError as error:
+        if on_error is None:
+            raise
+        on_error(f"BITS ESE Jobs row {job_id} has invalid timestamps: {error}")
     return job, references
 
 

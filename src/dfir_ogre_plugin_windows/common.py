@@ -93,6 +93,14 @@ def value(
     return Value.Null()
 
 
+def record_from_fields(fields: dict) -> Record:
+    record = Record()
+    for name, data in fields.items():
+        if data is not None:
+            record.add(name, value(data))
+    return record
+
+
 def add_list(record: Record, name: str, val: object) -> None:
     """
     Add a multi-string registry value to a record as an array.

@@ -1,7 +1,7 @@
 """Read indexed item and gather records from Windows Search ESE databases."""
 
 import logging
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +13,7 @@ _PROPERTY_STORE = "SystemIndex_PropertyStore"
 _LEGACY_PROPERTY_STORE = "SystemIndex_0A"
 _GATHER = "SystemIndex_Gthr"
 _GATHER_PATH = "SystemIndex_GthrPth"
-_READ_ERRORS = (OSError, TypeError, ValueError, OverflowError)
+_READ_ERRORS = (OSError, RuntimeError, TypeError, ValueError, OverflowError)
 _INTEGER_TYPES = {
     pyesedb.column_types.INTEGER_8BIT_UNSIGNED,
     pyesedb.column_types.INTEGER_16BIT_SIGNED,
@@ -172,22 +172,30 @@ def _gather(
 def iter_ese_search(
     path: Path,
     properties: dict[str, tuple[str, str]],
+    on_error: Callable[[str], None] | None = None,
 ) -> Iterator[tuple[str, dict[str, Any]]]:
     """Yield records from readable ESE tables without modifying the database."""
     database = pyesedb.file()
     database.open(str(path), "r")
     try:
-        table_name = _PROPERTY_STORE
-        table = database.get_table_by_name(table_name)
-        if table is None:
-            table_name = _LEGACY_PROPERTY_STORE
+        try:
+            table_name = _PROPERTY_STORE
             table = database.get_table_by_name(table_name)
+            if table is None:
+                table_name = _LEGACY_PROPERTY_STORE
+                table = database.get_table_by_name(table_name)
+            if table is not None:
+                for row in _items(table, table_name, properties):
+                    yield "windows_search_item", row
+            found_items = table is not None
+        except _READ_ERRORS as error:
+            if on_error is None:
+                raise
+            on_error(f"Windows Search {path} property store: {error}")
+            found_items = True
         gather = database.get_table_by_name(_GATHER)
-        if table is None and gather is None:
+        if not found_items and gather is None:
             raise ValueError("No supported Windows Search ESE tables")
-        if table is not None:
-            for row in _items(table, table_name, properties):
-                yield "windows_search_item", row
         if gather is not None:
             for row in _gather(gather, database.get_table_by_name(_GATHER_PATH)):
                 yield "windows_search_gather", row

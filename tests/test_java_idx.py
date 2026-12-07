@@ -1,5 +1,7 @@
 import json
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
@@ -14,6 +16,33 @@ os.makedirs(TEMP_FOLDER, exist_ok=True)
 
 
 class TestJavaIdx(TestCase):
+    def test_truncated_sections_and_http_headers_emit_no_record(self):
+        for fixture, cutoffs in [
+            ("java.idx", (6, 135, 255)),
+            ("java_602.idx", (6, 38, 91)),
+        ]:
+            data = Path(DATA_FOLDER, "java_idx", fixture).read_bytes()
+            for end in cutoffs:
+                with (
+                    self.subTest(fixture=fixture, end=end),
+                    TemporaryDirectory() as temp,
+                ):
+                    path = Path(temp, "partial.idx")
+                    path.write_bytes(data[:end])
+                    config = RunConfiguration(
+                        [OutputConfiguration("test", temp, with_timeline=False)]
+                    )
+                    report = JavaIdx().parse(
+                        str(path),
+                        os.path.join(CONF_FOLDER, "java_idx.xml"),
+                        config,
+                        Metadata("test"),
+                    )
+                    self.assertEqual(report.num_errors, 1)
+                    self.assertEqual(
+                        report.output_reports[0].file_reports[0].num_lines, 0
+                    )
+
     # python -m unittest tests.test_java_idx.TestJavaIdx.test_idx_602 -v
     def test_idx_602(self):
         plugin_file = os.path.join(CONF_FOLDER, "java_idx.xml")

@@ -151,13 +151,20 @@ class TestTeamViewerLog(TestCase):
             r"C:\Program Files\TeamViewer\TeamViewer15_Logfile.log",
             "2026/10/25 02:30:00.100  5040 G2  Send file example.txt\n"
             "2026/10/25 03:30:00.200  5040 G2  Send file example.txt\n"
+            "2026/10/25 03:30:01.1234  5040 G2  Send file example.txt\n"
+            "2026/10/25 03:30:02.12345  5040 G2  Send file example.txt\n"
             "2026/10/32 03:30:00.200  5040 G2  Send file example.txt\n",
             source_timezone="Europe/Paris",
         )
         self.assertEqual(rows[0]["event_time_raw"], "2026/10/25 02:30:00.100")
         self.assertNotIn("event_time", rows[0])
         self.assertEqual(rows[1]["event_time"], "2026-10-25T02:30:00.200000+00:00")
-        self.assertNotIn("event_time", rows[2])
+        self.assertNotIn("event_time", rows[4])
         self.assertEqual(
-            [event["timestamp"] for event in timeline], [rows[1]["event_time"]]
+            [event["timestamp"] for event in timeline],
+            [
+                rows[1]["event_time"],
+                "2026-10-25T02:30:01.123400+00:00",
+                "2026-10-25T02:30:02.123450+00:00",
+            ],
         )

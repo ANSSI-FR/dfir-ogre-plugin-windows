@@ -1,8 +1,9 @@
-from dataclasses import dataclass
 import logging
-from datetime import datetime, timezone
-import os
 import re
+from collections import defaultdict
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import PureWindowsPath
 from typing import Any, List, Set
 from dfir_ogre_common import (
     OgreBatchedPlugin,
@@ -23,7 +24,11 @@ from dfir_ogre_plugin_windows.system_timezone import (
     windows_timezone_name,
     windows_timezone_to_iana,
 )
-from dfir_ogre_plugin_windows.wer import Dict
+from dfir_ogre_plugin_windows.windows_store import (
+    source_capture_key,
+    source_volume_snapshot,
+    store_entry_basename,
+)
 
 logger = logging.getLogger(__name__)
 @dataclass
@@ -263,48 +268,41 @@ def get_data(reg: Registry,path:str, name:str) -> Any | None:
         if value:
             return value.data()
 
-@dataclass
-class RegistriesTmp:
-    system: Registry | None
-    software: Registry | None
-    batch_entry: BatchEntry
 
-
-### files are retrieved using the regexp: \\(?:SYSTEM|SOFTWARE)$
-def build_registries_by_vss(input_files: List[BatchEntry],report :RunReport)->List[Registries]:
-    tmp_vss_dict:Dict[str|None, RegistriesTmp] = {}
+def build_registries_by_vss(
+    input_files: list[BatchEntry], report: RunReport
+) -> list[Registries]:
+    groups = defaultdict(list)
     for entry in input_files:
-        file_path = ""
-        if entry.metadata.original_filename:
-            dirname = entry.metadata.original_filename.split("\\")
-            dirname.pop()
-            file_path = "/".join(dirname)
-        key = str(entry.metadata.vss) + file_path
-        key = key.lower()
+        name = store_entry_basename(entry)
+        match = re.fullmatch(r"(system|software)(?:\.dat|_.+)?", name)
+        if match is None:
+            continue
 
-        file = entry.metadata.original_filename or entry.file
-        file = file.replace("\\","/")
-        file = os.path.basename(file).lower()
-        registries = tmp_vss_dict.get(key, RegistriesTmp(None, None, entry))
+        metadata = entry.metadata
+        source = metadata.original_filename or metadata.archive_filename or entry.file
+        parent = str(PureWindowsPath(source).parent)
+        if metadata.original_filename:
+            parent = parent.casefold()
+        try:
+            volume, snapshot = source_volume_snapshot(entry)
+        except ValueError as error:
+            report.add_error(f"{source}: {error}")
+            continue
 
-        if "system" in file:
-            try:
-                registries.system = Registry.load(entry.file,"\\HKLM\\SYSTEM")
-            except Exception as e:
-                report.add_error(f"{e}")
-        elif "software" in file:
-            try:
-                registries.software = Registry.load(entry.file,"\\HKLM\\SOFTWARE")
-            except Exception as e:
-                report.add_error(f"{e}")
+        key = source_capture_key(entry), parent, volume, snapshot
+        groups[key].append((match[1], entry))
 
-        tmp_vss_dict[key] = registries
-
-    vss_list:List[Registries] =[]
-
-    for key, value in tmp_vss_dict.items():
-        if value.software and value.system:
-            logger.info(f"Extracting data from hives in path : {key}")
-            vss_list.append(Registries(value.system,value.software, value.batch_entry ))
-
-    return vss_list
+    registries = []
+    for group in groups.values():
+        if len(group) != 2 or group[0][0] == group[1][0]:
+            continue
+        pair = dict(group)
+        try:
+            system = Registry.load(pair["system"].file, r"\HKLM\SYSTEM")
+            software = Registry.load(pair["software"].file, r"\HKLM\SOFTWARE")
+        except Exception as error:
+            report.add_error(str(error))
+            continue
+        registries.append(Registries(system, software, group[0][1]))
+    return registries

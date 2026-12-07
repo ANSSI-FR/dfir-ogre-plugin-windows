@@ -2,10 +2,12 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 from dfir_ogre_common import BatchEntry, Metadata, OutputConfiguration, RunConfiguration
 
 import dfir_ogre_plugin_windows as plugins
+from dfir_ogre_plugin_windows.registry import mass_storage_evidence
 
 
 HIVES = Path("tests/data/hive")
@@ -30,9 +32,11 @@ class TestMassStorageEvidence(TestCase):
         snapshot=None,
         params=None,
         source_timezone=None,
+        archive_filename=None,
     ):
         metadata = Metadata("workstation")
         metadata.original_filename = original_path
+        metadata.archive_filename = archive_filename
         metadata.vss = snapshot
         if source_timezone is not None:
             metadata.source_timezone = source_timezone
@@ -86,15 +90,38 @@ class TestMassStorageEvidence(TestCase):
                 r"C:\Windows\System32\config\SYSTEM",
                 "system",
                 "live",
+                archive_filename="selected/SYSTEM",
             ),
-            self.entry(user_hive, r"C:\Users\Alice\NTUSER.DAT", "alice", "live"),
-            self.entry(user_hive, r"C:\Users\Alice\NTUSER.DAT", "old", "old"),
+            self.entry(
+                user_hive,
+                r"D:\Users\Alice\NTUSER.DAT",
+                "alice",
+                "live",
+                archive_filename="selected/NTUSER.DAT",
+            ),
+            self.entry(
+                user_hive,
+                r"C:\Users\Alice\NTUSER.DAT",
+                "old",
+                "old",
+                archive_filename="selected/NTUSER.DAT",
+            ),
+            self.entry(
+                user_hive,
+                r"D:\Users\Alice\NTUSER.DAT",
+                "other",
+                "live",
+                archive_filename="other/NTUSER.DAT",
+            ),
         ]
+        entries[0].volume_id = "1a"
+        for entry in entries[1:]:
+            entry.volume_id = "2b"
         self.assertIsNone(self.parse(*entries).last_error)
         (record,) = self.records("alice", "mass_storage_mount_point")
         self.assertEqual(record["volume_guid"], VOLUME_GUID)
         self.assertEqual(record["device_instance_id"], DEVICE_ID)
-        self.assertEqual(record["profile_path"], r"C:\Users\Alice")
+        self.assertEqual(record["profile_path"], r"D:\Users\Alice")
         self.assertEqual(
             record["mounted_devices_system_hive"], r"C:\Windows\System32\config\SYSTEM"
         )
@@ -102,6 +129,8 @@ class TestMassStorageEvidence(TestCase):
         (older,) = self.records("old", "mass_storage_mount_point")
         self.assertNotIn("device_instance_id", older)
         self.assertEqual(older["volume_guid"], VOLUME_GUID)
+        (other,) = self.records("other", "mass_storage_mount_point")
+        self.assertNotIn("device_instance_id", other)
 
     def test_setupapi_keeps_failed_install_and_unfinished_usb_storage_section(self):
         log = self.folder / "collected.log"
@@ -174,11 +203,12 @@ class TestMassStorageEvidence(TestCase):
         log = self.folder / "setupapi.dev.log"
         log.write_text(f">>>  [Device Install - {usb_id}]\n")
         raw_system = r"C:\Windows\System32\config\SYSTEM"
+        snapshot = "27ffcb51-fea0-4b2f-a8ae-36f38ca834b8"
         system = self.entry(
-            HIVES / "SYSTEM_WITH_STORAGE.dat", raw_system, "system", "live"
+            HIVES / "SYSTEM_WITH_STORAGE.dat", raw_system, "system", snapshot
         )
-        same = self.entry(log, None, "same", "live")
-        other = self.entry(log, None, "other", "snapshot")
+        same = self.entry(log, None, "same", snapshot)
+        other = self.entry(log, None, "other", "43198ab0-1421-44db-a9ac-0b9520656d8b")
 
         self.assertIsNone(self.parse(system, same, other).last_error)
         (record,) = self.records("same", "mass_storage_setupapi")
@@ -188,3 +218,173 @@ class TestMassStorageEvidence(TestCase):
             record["usb_registry_paths"], [rf"HKLM\SYSTEM\ControlSet001\Enum\{usb_id}"]
         )
         self.assertEqual(self.records("other", "mass_storage_setupapi"), [])
+
+    def test_setupapi_requires_a_unique_compatible_system_volume(self):
+        usb_id = r"USB\VID_8564&PID_1000\23NPMBDVM3GMSLXI"
+        log = self.folder / "setupapi.dev.log"
+        log.write_text(
+            f">>>  [Device Install - {usb_id}]\n>>>  [Device Install - {DEVICE_ID}]\n"
+        )
+        live = "00000000-0000-0000-0000-000000000000"
+        source = r"C:\Windows\System32\config\SYSTEM"
+        system = self.entry(HIVES / "SYSTEM_WITH_STORAGE.dat", source, "system", live)
+        system.volume_id = "0x1a"
+        for name, drive, volume, expected in (
+            ("same", "c:", "001A", True),
+            ("other_volume", "C:", "2b", False),
+            ("other_drive", "D:", "1a", False),
+            ("unknown", "", None, False),
+        ):
+            with self.subTest(name=name):
+                entry = self.entry(
+                    log, drive + r"\Windows\INF\setupapi.dev.log", name, live
+                )
+                entry.volume_id = volume
+                self.assertIsNone(self.parse(system, entry).last_error)
+                rows = self.records(name, "mass_storage_setupapi")
+                self.assertEqual(
+                    [row["device_instance_id"] for row in rows],
+                    [usb_id.lower(), DEVICE_ID] if expected else [DEVICE_ID],
+                )
+                if expected:
+                    self.assertEqual(rows[0]["usb_system_hive"], source)
+
+        other = self.entry(
+            self.folder / "unavailable",
+            r"D:\Windows\System32\config\SYSTEM",
+            "other",
+            live,
+        )
+        other.volume_id = "2b"
+        entry = self.entry(log, r"C:\Windows\INF\setupapi.dev.log", "multiple", live)
+        self.assertIsNone(self.parse(other, system, entry).last_error)
+        matched, direct = self.records("multiple", "mass_storage_setupapi")
+        self.assertEqual(matched["usb_system_hive"], source)
+        self.assertEqual(direct["device_instance_id"], DEVICE_ID)
+
+        ambiguous = self.entry(
+            log, r"C:\Windows\INF\setupapi.dev.log", "ambiguous", live
+        )
+        duplicate = self.entry(self.folder / "unavailable", source, "duplicate", live)
+        self.assertIsNone(self.parse(system, duplicate, ambiguous).last_error)
+        (direct,) = self.records("ambiguous", "mass_storage_setupapi")
+        self.assertEqual(direct["device_instance_id"], DEVICE_ID)
+
+    def test_setupapi_conflicting_getthis_member_keeps_only_direct_records(self):
+        usb_id = r"USB\VID_8564&PID_1000\23NPMBDVM3GMSLXI"
+        live = "00000000-0000-0000-0000-000000000000"
+        log = self.folder / f"2b_1_2_3_setupapi.dev.log_{{{live}}}.data"
+        log.write_text(
+            f">>>  [Device Install - {usb_id}]\n>>>  [Device Install - {DEVICE_ID}]\n"
+        )
+        source = r"C:\Windows\System32\config\SYSTEM"
+        hive = self.entry(HIVES / "SYSTEM_WITH_STORAGE.dat", source, "system", live)
+        entry = self.entry(log, r"C:\Windows\INF\setupapi.dev.log", "conflict", live)
+        hive.volume_id = entry.volume_id = "1a"
+        self.assertIsNone(self.parse(hive, entry).last_error)
+        (direct,) = self.records("conflict", "mass_storage_setupapi")
+        self.assertEqual(direct["device_instance_id"], DEVICE_ID)
+
+    def test_setupapi_direct_calls_reject_other_indexes_and_backup_hives(self):
+        usb_id = r"USB\VID_8564&PID_1000\23NPMBDVM3GMSLXI"
+        log = self.folder / "setupapi.dev.log"
+        log.write_text(f">>>  [Device Install - {usb_id}]\n")
+        live = "00000000-0000-0000-0000-000000000000"
+        for directory, original in (
+            ("other", r"C:\Windows\System32\config\SYSTEM"),
+            ("selected", r"C:\backup\SYSTEM"),
+        ):
+            with self.subTest(directory=directory):
+                entry = self.entry(
+                    log,
+                    r"C:\Windows\INF\setupapi.dev.log",
+                    directory,
+                    live,
+                    archive_filename="selected/setupapi.dev.log",
+                )
+                hive = self.entry(
+                    HIVES / "SYSTEM_WITH_STORAGE.dat",
+                    original,
+                    "system",
+                    live,
+                    archive_filename=f"{directory}/SYSTEM",
+                )
+                hive.volume_id = entry.volume_id = "1a"
+                self.assertIsNone(self.parse(hive, entry).last_error)
+                self.assertEqual(self.records(directory, "mass_storage_setupapi"), [])
+
+    def test_many_setupapi_logs_reuse_one_prepared_hive_read(self):
+        usb_id = r"USB\VID_8564&PID_1000\23NPMBDVM3GMSLXI"
+        content = f">>>  [Device Install - {usb_id}]\n"
+        path = str(HIVES / "SYSTEM_WITH_STORAGE.dat")
+        source = r"C:\Windows\System32\config\SYSTEM"
+        entries = []
+        for index in range(50):
+            name = f"setupapi.dev.{index}.log"
+            log = self.folder / name
+            log.write_text(content)
+            entry = self.entry(log, rf"C:\Windows\INF\{name}", "accepted")
+            entry.system_hive_prepared = True
+            entry.system_hive = path
+            entry.system_hive_source = source
+            entries.append(entry)
+
+        unrelated_log = self.folder / "setupapi.dev.log"
+        unrelated_log.write_text(content)
+        rejected = self.entry(
+            unrelated_log, r"C:\Windows\INF\setupapi.dev.log", "rejected"
+        )
+        rejected.system_hive_prepared = True
+        mapped_system = self.entry(path, source, "system")
+        with (
+            patch.object(
+                mass_storage_evidence,
+                "read_system_evidence",
+                wraps=mass_storage_evidence.read_system_evidence,
+            ) as read_evidence,
+            patch.object(
+                mass_storage_evidence,
+                "_canonical_system",
+                wraps=mass_storage_evidence._canonical_system,
+            ) as direct_donor_check,
+        ):
+            report = self.parse(mapped_system, rejected, *entries)
+
+        self.assertIsNone(report.last_error)
+        read_evidence.assert_called_once()
+        direct_donor_check.assert_not_called()
+        rows = self.records("accepted", "mass_storage_setupapi")
+        self.assertEqual(len(rows), 50)
+        self.assertTrue(all(row["usb_system_hive"] == source for row in rows))
+        self.assertEqual(self.records("rejected", "mass_storage_setupapi"), [])
+
+    def test_loose_setupapi_log_matches_its_windows_installation(self):
+        usb_id = r"USB\VID_8564&PID_1000\23NPMBDVM3GMSLXI"
+        entries = [
+            self.entry(
+                HIVES / "SYSTEM_WITH_STORAGE.dat",
+                None,
+                "system",
+                archive_filename="first/Windows/System32/config/SYSTEM",
+            )
+        ]
+        log = self.folder / "setupapi.dev.log"
+        log.write_text(f">>>  [Device Install - {usb_id}]\n")
+        for output, image in (
+            ("first", "first"),
+            ("second", "second"),
+            ("backup", "first/Users/Alice/backup"),
+        ):
+            entries.append(
+                self.entry(
+                    log,
+                    None,
+                    output,
+                    archive_filename=f"{image}/Windows/INF/setupapi.dev.log",
+                )
+            )
+        self.assertIsNone(self.parse(*entries).last_error)
+        (matched,) = self.records("first", "mass_storage_setupapi")
+        self.assertEqual(matched["device_instance_id"], usb_id.lower())
+        self.assertEqual(self.records("second", "mass_storage_setupapi"), [])
+        self.assertEqual(self.records("backup", "mass_storage_setupapi"), [])

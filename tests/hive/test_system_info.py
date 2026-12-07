@@ -15,6 +15,31 @@ os.makedirs(TEMP_FOLDER, exist_ok=True)
 
 
 class TestRegSystemInfo(TestCase):
+    def test_independent_hives_do_not_form_a_system_record(self):
+        plugin_file = os.path.join(CONF_FOLDER, "reg_system_info.xml")
+        with TemporaryDirectory() as output_dir:
+            run_config = RunConfiguration(
+                [OutputConfiguration("system", output_dir, with_timeline=False)],
+            )
+            entries = []
+            for name, archive, volume in (
+                ("SYSTEM", "first.7z", "1a"),
+                ("SOFTWARE", "second.7z", "2b"),
+            ):
+                metadata = Metadata("test")
+                metadata.archive = archive
+                metadata.original_filename = rf"C:\Windows\System32\config\{name}"
+                entry = BatchEntry(
+                    os.path.join(DATA_FOLDER, "hive", f"{name}_W10"), run_config, metadata
+                )
+                entry.volume_id = volume
+                entries.append(entry)
+
+            report = RegSystemInfo().parse(entries, plugin_file)
+
+            self.assertIsNone(report.last_error)
+            self.assertEqual(report.output_reports, [])
+
     # python -m unittest tests.hive.test_system_info.TestRegSystemInfo.test_system_info -v
     def test_system_info(self):
         plugin_file = os.path.join(CONF_FOLDER, "reg_system_info.xml")

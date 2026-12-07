@@ -25,7 +25,7 @@ Each row represents Firefox download metadata recovered from the Places database
       FROM moz_annos
         JOIN moz_anno_attributes ON moz_annos.anno_attribute_id = moz_anno_attributes.id AND moz_anno_attributes.name="downloads/destinationFileURI"
         JOIN moz_places ON moz_places.id = moz_annos.place_id
-        JOIN (
+        LEFT JOIN (
           SELECT
             moz_annos.place_id,
             json_extract(content, '$.fileSize') as file_size,
@@ -34,6 +34,7 @@ Each row represents Firefox download metadata recovered from the Places database
             json_extract(content, '$.deleted') as deleted
           FROM moz_annos
             JOIN moz_anno_attributes ON moz_annos.anno_attribute_id = moz_anno_attributes.id AND moz_anno_attributes.name="downloads/metaData"
+          WHERE json_valid(moz_annos.content)
         ) metadata on metadata.place_id = moz_annos.place_id
       ]]>
     </query>

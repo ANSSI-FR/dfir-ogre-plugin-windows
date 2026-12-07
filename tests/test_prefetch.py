@@ -2,6 +2,7 @@ import json
 import os
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 
 from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
 
@@ -498,8 +499,14 @@ class TestPrefetch(TestCase):
         metadata = Metadata("test")
         parser = Prefetch()
 
-        report = parser.parse(input_file, plugin_file, run_config, metadata)
+        with (
+            patch.object(parser, "parse_files", wraps=parser.parse_files) as files,
+            patch.object(parser, "parse_volumes", wraps=parser.parse_volumes) as volumes,
+        ):
+            report = parser.parse(input_file, plugin_file, run_config, metadata)
         self.assertEqual(None, report.last_error)
+        files.assert_called_once()
+        volumes.assert_called_once()
 
         expected_lines = 8
         lines = report.output_reports[0].file_reports[0].num_lines

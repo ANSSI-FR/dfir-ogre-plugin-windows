@@ -2,7 +2,7 @@
 
 from typing import List
 
-from dfir_ogre_common import OgrePlugin, PluginDescription
+from dfir_ogre_common import OgreBatchedPlugin, OgrePlugin, PluginDescription
 
 from .activity_cache import ActivityCache as ActivityCache
 from .anydesk import AnyDeskLog as AnyDeskLog
@@ -101,16 +101,17 @@ from .wmi_repository import WmiRepository as WmiRepository
 def list_parsers() -> List[PluginDescription]:
     parser_dict = {}
     descriptions = []
-    for parser in OgrePlugin.__subclasses__():
-        module_name = parser.__module__
-        parser_descr = parser().description()
-        entry_module = parser_dict.get(parser_descr.get_command())
-        if entry_module:
-            raise KeyError(
-                f"Parser: '{parser_descr.get_command()}' for class: {parser.__class__} module: {module_name} is already defined in module: {entry_module}"
-            )
-        else:
-            parser_dict[parser_descr.get_command()] = module_name
-            descriptions.append(parser_descr)
+    for base in (OgrePlugin, OgreBatchedPlugin):
+        for parser in base.__subclasses__():
+            module_name = parser.__module__
+            parser_descr = parser().description()
+            entry_module = parser_dict.get(parser_descr.get_command())
+            if entry_module:
+                raise KeyError(
+                    f"Parser: '{parser_descr.get_command()}' for class: {parser.__class__} module: {module_name} is already defined in module: {entry_module}"
+                )
+            else:
+                parser_dict[parser_descr.get_command()] = module_name
+                descriptions.append(parser_descr)
 
     return descriptions

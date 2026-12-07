@@ -114,11 +114,12 @@ class MftTest(TestCase):
                 sys.executable,
                 "-c",
                 "from dfir_ogre_plugin_windows import list_parsers; "
-                "print(sum(p.command == 'MFT' for p in list_parsers()))",
+                "print(sorted(p.command for p in list_parsers() "
+                "if p.command in {'MFT', 'WmiRepository'}))",
             ],
             text=True,
         )
-        self.assertEqual(count.strip(), "1")
+        self.assertEqual(count.strip(), "['MFT', 'WmiRepository']")
         mft = output_fields(CONFIG)
         ntfs = output_fields(ROOT / "configuration" / "ntfs_info.xml")
         common = mft.keys() & ntfs.keys()

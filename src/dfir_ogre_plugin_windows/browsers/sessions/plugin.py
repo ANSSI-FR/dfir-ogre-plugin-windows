@@ -10,23 +10,16 @@ from dfir_ogre_common import (
     Output,
     PluginConfiguration,
     PluginDescription,
-    Record,
     RunConfiguration,
     RunReport,
 )
 
-from .model import BrowserTab
+from dfir_ogre_plugin_windows.common import record_from_fields
+
+from ..chromium import chromium_browser
 from .chromium import iter_chromium_tabs
-from dfir_ogre_plugin_windows.common import value
 from .firefox import iter_firefox_tabs
-
-
-def _record(fields: dict) -> Record:
-    record = Record()
-    for name, data in fields.items():
-        if data is not None:
-            record.add(name, value(data))
-    return record
+from .model import BrowserTab
 
 
 def _export_session(
@@ -68,7 +61,7 @@ def _export_session(
                         else None
                     )
                     tabs.write(
-                        _record(
+                        record_from_fields(
                             {
                                 **reference,
                                 "selected_navigation_index": selected_index,
@@ -83,7 +76,7 @@ def _export_session(
                     )
                     for entry in tab.navigations.values():
                         navigations.write(
-                            _record(
+                            record_from_fields(
                                 {
                                     **reference,
                                     "navigation_index": entry.index,
@@ -102,16 +95,6 @@ def _export_session(
         report.add_output_report(tabs.get_report())
         report.add_output_report(navigations.get_report())
     return report
-
-
-def _chromium_browser(path: PureWindowsPath) -> str:
-    parts = [part.casefold() for part in path.parts]
-    for vendor, product in zip(parts, parts[1:]):
-        if vendor == "google" and product.startswith("chrome"):
-            return "chrome"
-        if vendor == "microsoft" and product == "edge":
-            return "edge"
-    return "chromium"
 
 
 class ChromeSession(OgrePlugin):
@@ -133,7 +116,7 @@ class ChromeSession(OgrePlugin):
             plugin_file,
             run_config,
             metadata,
-            _chromium_browser(source),
+            chromium_browser(source),
             source.name,
             lambda stream, report: iter_chromium_tabs(
                 stream, source.name, report.add_error

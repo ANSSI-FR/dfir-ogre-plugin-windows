@@ -1,13 +1,19 @@
 import logging
-import os
 from collections.abc import Iterator
 from datetime import timezone, tzinfo
+from pathlib import PureWindowsPath
 from typing import List, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dfir_ogre_common import BatchEntry, Metadata, Registry, RunConfiguration, RunReport
 
 from dfir_ogre_plugin_windows.common import win_tz_to_iana
+
+from .windows_store import (
+    source_capture_key,
+    source_volume_snapshot,
+    store_entry_basename,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -66,7 +72,7 @@ def batch_entry_timezones(
     report: RunReport,
 ) -> Iterator[tuple[BatchEntry, tzinfo | None]]:
     """Use a batch's SYSTEM hives only for legacy direct calls."""
-    fallback = None
+    fallback = {}
     for entry in entries:
         zone: tzinfo | None = effective_source_timezone(
             entry.metadata, entry.run_config, report
@@ -74,24 +80,52 @@ def batch_entry_timezones(
         if zone is None and needs_legacy_source_timezone(
             entry.metadata, entry.run_config
         ):
-            if fallback is None:
-                fallback = resolve_system_timezone_or_utc(
-                    system_entries, snapshot, report
+            capture = _legacy_capture(entry)
+            if capture not in fallback:
+                matching = []
+                if capture is not None:
+                    collection, volume, drive = capture
+                    for system in system_entries:
+                        donor = _legacy_capture(system)
+                        if donor is None:
+                            continue
+                        other_collection, other_volume, other_drive = donor
+                        if (
+                            collection == other_collection
+                            and (
+                                not (volume and other_volume) or volume == other_volume
+                            )
+                            and (not (drive and other_drive) or drive == other_drive)
+                        ):
+                            matching.append(system)
+                fallback[capture] = resolve_system_timezone_or_utc(
+                    matching, snapshot, report
                 )
-            zone = fallback
+            zone = fallback[capture]
         yield entry, zone
 
 
-def entry_snapshot(entry: BatchEntry) -> Optional[str]:
-    snapshot = entry.metadata.vss
-    if snapshot is None:
+def _legacy_capture(
+    entry: BatchEntry,
+) -> tuple[tuple[str | None, ...], str, str] | None:
+    try:
+        volume, _ = source_volume_snapshot(entry)
+    except ValueError:
         return None
-    return str(snapshot).casefold()
+    drive = PureWindowsPath(entry.metadata.original_filename or "").drive.casefold()
+    return source_capture_key(entry), volume, drive
+
+
+def entry_snapshot(entry: BatchEntry) -> Optional[str]:
+    try:
+        _, snapshot = source_volume_snapshot(entry)
+    except ValueError:
+        return None
+    return snapshot or None
 
 
 def entry_source_basename(entry: BatchEntry) -> str:
-    source = entry.metadata.original_filename or entry.file
-    return os.path.basename(str(source).replace("\\", "/")).casefold()
+    return store_entry_basename(entry)
 
 
 def is_system_hive(entry: BatchEntry) -> bool:
@@ -115,23 +149,22 @@ def resolve_system_timezone(
     if not system_entries:
         report.add_error(f"No SYSTEM hive found for VSS snapshot {snapshot!r}")
         return None
+    if len(system_entries) != 1:
+        report.add_error(f"Multiple SYSTEM hives match VSS snapshot {snapshot!r}")
+        return None
 
-    for entry in system_entries:
-        try:
-            registry = Registry.load(entry.file, "\\HKLM\\SYSTEM")
-        except Exception as e:
-            report.add_error(f"Unable to load SYSTEM hive {entry.file!r}: {e}")
-            continue
-
-        timezone_info = get_system_timezone(registry)
-        if timezone_info is not None:
-            return timezone_info
-
+    entry = system_entries[0]
+    try:
+        registry = Registry.load(entry.file, "\\HKLM\\SYSTEM")
+    except Exception as e:
+        report.add_error(f"Unable to load SYSTEM hive {entry.file!r}: {e}")
+        return None
+    timezone_info = get_system_timezone(registry)
+    if timezone_info is None:
         report.add_error(
             f"Unable to resolve Windows timezone from SYSTEM hive {entry.file!r}"
         )
-
-    return None
+    return timezone_info
 
 
 def resolve_system_timezone_or_utc(

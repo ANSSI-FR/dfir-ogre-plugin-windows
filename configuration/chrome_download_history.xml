@@ -16,17 +16,22 @@ Each row represents a Chrome download record, linking the source URL to the save
       <![CDATA[
       SELECT
         downloads.target_path,
-        downloads_url_chains.url,
+        original_url.url,
+        (SELECT json_group_array(url) FROM (
+          SELECT url FROM downloads_url_chains
+          WHERE id = downloads.id ORDER BY chain_index
+        )) AS url_chain,
         downloads.received_bytes,
         downloads.total_bytes,
-        downloads.start_time/1000 - 11644473600000 AS  start_time_ms,
-        downloads.end_time/ 1000 - 11644473600000  AS end_time_ms,
+        NULLIF(downloads.start_time, 0)/1000 - 11644473600000 AS start_time_ms,
+        NULLIF(downloads.end_time, 0)/1000 - 11644473600000 AS end_time_ms,
         downloads.state,
         downloads.danger_type,
         downloads.interrupt_reason,
         downloads.opened
       FROM downloads
-      LEFT JOIN downloads_url_chains on downloads.id = downloads_url_chains.id
+      LEFT JOIN downloads_url_chains AS original_url
+        ON original_url.id = downloads.id AND original_url.chain_index = 0
       ]]>
     </query>
 
@@ -56,6 +61,12 @@ Each row represents a Chrome download record, linking the source URL to the save
         parser="String"
         qualifier="URL"
         description="original URL of the downloaded resource"
+      />
+
+      <field
+        input="url_chain"
+        parser="String"
+        description="JSON array of recorded download URLs ordered from the original request through redirects"
       />
 
       <field

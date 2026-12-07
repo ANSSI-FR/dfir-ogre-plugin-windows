@@ -1,5 +1,6 @@
 import logging
 import re
+from collections.abc import Iterator
 from datetime import datetime
 from typing import Dict, List, Optional
 
@@ -226,11 +227,9 @@ class RegMassStorageSystem(OgrePlugin):
         self, reg: Registry, device_dict: "DeviceDictionary", report: RunReport
     ):
         try:
-            keys = reg.glob_keys("\\HKLM\\SYSTEM\\*ControlSet*\\Enum\\USB\\VID*")
-
-            for key in keys:
+            for key, instances in iter_usb_storage(reg):
                 try:
-                    self.parse_usb_key(key, device_dict, report)
+                    self.parse_usb_key(key, instances, device_dict)
                 except Exception as e:
                     report.add_error(f"{e}")
 
@@ -238,72 +237,66 @@ class RegMassStorageSystem(OgrePlugin):
             report.add_error(f"{e}")
 
     def parse_usb_key(
-        self, key: RegKey, device_dict: "DeviceDictionary", report: RunReport
+        self, key: RegKey, instances: Iterator[RegKey], device_dict: "DeviceDictionary"
     ):
         controlset = control_set(key.path)
         hardware_id = key.name
-        for instance in key.sub_keys():
-            service = instance.value_data("Service")
-            if service in (
-                "DISK",
-                "USBSTOR",
-                "USTOR2K",
+        for instance in instances:
+            device = UsbDevice(controlset)
+            device.registry_path.append(key.path)
+            device.users.append(key.security_descriptor.owner_sid)
+            device.usb_last_modified = instance.mtime
+            matched = REGEX_INSTANCE_ID.match(instance.name)
+            if matched:
+                device.instance_id = matched.group("id")
+
+            hardware_id_array = instance.value_data("HardwareID")
+            parsed = False
+
+            if (
+                hardware_id_array
+                and isinstance(hardware_id_array, list)
+                and len(hardware_id_array) > 0
             ):
-                device = UsbDevice(controlset)
-                device.registry_path.append(key.path)
-                device.users.append(key.security_descriptor.owner_sid)
-                device.usb_last_modified = instance.mtime
-                matched = REGEX_INSTANCE_ID.match(instance.name)
-                if matched:
-                    device.instance_id = matched.group("id")
+                hardware_id = hardware_id_array[0]
+                reg_result = REGEX_HARDWARE_ID.match(hardware_id)
+                if reg_result:
+                    vendorid, productid, revision = reg_result.groups()
+                    device.vendor_id = vendorid
+                    device.product_id = productid
+                    device.revision = revision
+                    parsed = True
 
-                hardware_id_array = instance.value_data("HardwareID")
-                parsed = False
+            # fallback to parsing the parent key name
+            if not parsed:
+                reg_result = REGEX_HARDWARE_ID.match(hardware_id)
+                if reg_result:
+                    vendorid, productid, revision = reg_result.groups()
+                    device.vendor_id = vendorid
+                    device.product_id = productid
+                    device.revision = revision
 
-                if (
-                    hardware_id_array
-                    and isinstance(hardware_id_array, list)
-                    and len(hardware_id_array) > 0
-                ):
-                    hardware_id = hardware_id_array[0]
-                    reg_result = REGEX_HARDWARE_ID.match(hardware_id)
-                    if reg_result:
-                        vendorid, productid, revision = reg_result.groups()
-                        device.vendor_id = vendorid
-                        device.product_id = productid
-                        device.revision = revision
-                        parsed = True
+            merged = False
 
-                # fallback to parsing the parent key name
-                if not parsed:
-                    reg_result = REGEX_HARDWARE_ID.match(hardware_id)
-                    if reg_result:
-                        vendorid, productid, revision = reg_result.groups()
-                        device.vendor_id = vendorid
-                        device.product_id = productid
-                        device.revision = revision
+            for existing in device_dict.devices.get(controlset, []):
+                instanceid = existing.instance_id
+                if instanceid is not None:
+                    instanceid = instanceid.split("&")[0]
 
-                merged = False
+                if instanceid == device.instance_id:
+                    existing.merge(device)
+                    merged = True
+                    # Most of the time, due to the weak way of comparing instanceid between
+                    # ENUM\\USB and ENUM\\USBSTOR, there will be several legitimate matches to
+                    # update, hence not breaking after the first match. However, there are some
+                    # rare cases where an instanceid is shared between different devices on the same
+                    # host. Unfortunately, in this case there is no known way to know which
+                    # ENUM\\USB subkey corresponds to each one. So in this specific case, the
+                    # pieces of information coming from the ENUM\\USB subkey will be right for one
+                    # device only.
 
-                for existing in device_dict.devices.get(controlset, []):
-                    instanceid = existing.instance_id
-                    if instanceid is not None:
-                        instanceid = instanceid.split("&")[0]
-
-                    if instanceid == device.instance_id:
-                        existing.merge(device)
-                        merged = True
-                        # Most of the time, due to the weak way of comparing instanceid between
-                        # ENUM\\USB and ENUM\\USBSTOR, there will be several legitimate matches to
-                        # update, hence not breaking after the first match. However, there are some
-                        # rare cases where an instanceid is shared between different devices on the same
-                        # host. Unfortunately, in this case there is no known way to know which
-                        # ENUM\\USB subkey corresponds to each one. So in this specific case, the
-                        # pieces of information coming from the ENUM\\USB subkey will be right for one
-                        # device only.
-
-                if not merged:
-                    device_dict.add(device)
+            if not merged:
+                device_dict.add(device)
 
     def parse_mounted_devices(
         self, reg: Registry, device_dict: "DeviceDictionary", report: RunReport
@@ -376,6 +369,18 @@ def iter_mounted_devices(key: RegKey, report: RunReport):
             yield device
         except Exception as e:
             report.add_error(f"{key.path}\\{val.name()}: {e}")
+
+
+def _usb_storage_instances(key: RegKey) -> Iterator[RegKey]:
+    for instance in key.sub_keys():
+        service = instance.value_data("Service")
+        if isinstance(service, str) and service.upper() in ("DISK", "USBSTOR", "USTOR2K"):
+            yield instance
+
+
+def iter_usb_storage(registry: Registry) -> Iterator[tuple[RegKey, Iterator[RegKey]]]:
+    for key in registry.glob_keys(r"\HKLM\SYSTEM\*ControlSet*\Enum\USB\VID*"):
+        yield key, _usb_storage_instances(key)
 
 
 def usbstor_instance_id(class_id: str | None, instance_id: str | None) -> str | None:

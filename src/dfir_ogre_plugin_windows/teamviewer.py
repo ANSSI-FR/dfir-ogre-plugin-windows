@@ -159,7 +159,7 @@ def _program_event(line: str, source_timezone: tzinfo | None) -> Record | None:
         return None
     if source_timezone is not None:
         try:
-            local = datetime.fromisoformat(match["event_time_raw"].replace("/", "-"))
+            local = datetime.strptime(match["event_time_raw"], "%Y/%m/%d %H:%M:%S.%f")
         except ValueError:
             pass
         else:

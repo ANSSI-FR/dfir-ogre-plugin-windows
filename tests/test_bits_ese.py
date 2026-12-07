@@ -57,6 +57,22 @@ class TestBitsEse(TestCase):
         with self.assertRaisesRegex(ValueError, "[Tt]runcated.*header"):
             ese.read_ese_state(str(database))
 
+    def test_truncated_job_timestamps_preserve_file_reference(self):
+        database = _synthetic_database(_FILE_ID, lambda: _job_blob()[:-1])
+        errors, orphans = [], []
+        with patch.object(pyesedb, "file", return_value=database):
+            (job,) = ese.iter_ese_jobs(
+                "qmgr.db",
+                "clean_shutdown",
+                errors.append,
+                on_orphan_file=orphans.append,
+            )
+        self.assertEqual((job.name, job.owner_sid), ("Sample transfer", "S-1-5-20"))
+        self.assertEqual([file.file_id for file in job.files], [_FILE_ID])
+        self.assertEqual(orphans, [])
+        self.assertEqual(len(errors), 1)
+        self.assertIn(_JOB_ID, errors[0])
+
     def test_ese_links_only_the_file_named_in_the_job(self):
         other_file_id = "b75b73b6-d174-4f66-9726-47e0d51c8791"
         for file_id in (_FILE_ID, other_file_id):
@@ -95,7 +111,7 @@ class TestBitsEse(TestCase):
                     )
 
 
-def _synthetic_database(file_id):
+def _synthetic_database(file_id, job_blob=_job_blob):
     # The committed database has no active rows. Supply BITS payloads at the
     # pyesedb record interface so the real Blob decoders and linkage run.
     types = pyesedb.column_types
@@ -110,7 +126,7 @@ def _synthetic_database(file_id):
         UUID(_JOB_ID).bytes_le,
     ).__getitem__
     job_record.get_value_data_as_long_value.return_value = SimpleNamespace(
-        get_data=_job_blob,
+        get_data=job_blob,
     )
 
     file_record = Mock(spec=pyesedb.record)

@@ -1,7 +1,7 @@
 """Read Windows Search property and gather tables from collected SQLite files."""
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import closing
 from itertools import groupby
 from pathlib import Path
@@ -125,7 +125,9 @@ def _read_gather(
 
 
 def iter_sqlite_search(
-    path: Path, properties: dict[str, tuple[str, str]]
+    path: Path,
+    properties: dict[str, tuple[str, str]],
+    on_error: Callable[[str], None] | None = None,
 ) -> Iterator[tuple[str, dict[str, Any]]]:
     """Read a standalone SQLite database prepared by Ogre."""
     uri = path.resolve().as_uri() + "?mode=ro&immutable=1"
@@ -143,6 +145,11 @@ def iter_sqlite_search(
         if not items and not gather:
             raise ValueError("Unrecognized Windows Search SQLite schema")
         if items:
-            yield from _read_items(connection, properties)
+            try:
+                yield from _read_items(connection, properties)
+            except sqlite3.Error as error:
+                if on_error is None:
+                    raise
+                on_error(f"Windows Search {path} property store: {error}")
         if gather:
             yield from _read_gather(connection)

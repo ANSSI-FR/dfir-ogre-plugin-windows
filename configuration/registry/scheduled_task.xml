@@ -315,6 +315,11 @@ Each row reconstructs a Registry-backed scheduled task, with task identity, auth
         display_name="Registration date"
         description="date the task was registered"
       />
+      <field
+        input="registration_date_raw"
+        parser="String"
+        description="registration date as recorded in TaskCache"
+      />
 
 
       <!-- Registry Key data-->
