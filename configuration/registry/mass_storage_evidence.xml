@@ -17,7 +17,7 @@
     <fields>
       <field input="volume_guid" parser="String" qualifier="VOLUME_GUID" description="Volume GUID in the profile" />
       <field input="profile_path" parser="String" description="Parent directory of the original user hive" />
-      <field input="registry_path" parser="String" description="MountPoints2 registry key" />
+      <field input="registry_path" parser="String" qualifier="KEY_PATH" description="MountPoints2 registry key" />
       <field input="last_modified" parser="DateTime" qualifier="DATE_MODIFICATION" display_name="MountPoints2 key modified" />
       <field input="autoplay_clsid" parser="String" description="Stored AutoPlay drop target CLSID" />
       <field input="autorun_command" parser="String" description="Stored AutoRun command" />
@@ -42,7 +42,7 @@
     </timeline>
     <fields>
       <field input="device_instance_id" parser="String" description="USBSTOR instance from the EMDMgmt key name" />
-      <field input="registry_path" parser="String" description="EMDMgmt registry key" />
+      <field input="registry_path" parser="String" qualifier="KEY_PATH" description="EMDMgmt registry key" />
       <field input="last_modified" parser="DateTime" qualifier="DATE_MODIFICATION" display_name="EMDMgmt key modified" />
       <field input="volume_label" parser="String" />
       <field input="volume_serial" parser="Int" />

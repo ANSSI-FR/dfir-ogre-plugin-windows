@@ -7,7 +7,7 @@
     <category>Logs</category>
     <default_parser value="Ignore" />
     <fields>
-      <field input="command" parser="String" description="Saved command text" />
+      <field input="command" parser="String" qualifier="COMMAND_LINE" description="Saved command text" />
       <field input="sequence" parser="Int" description="One-based command position in the file" />
       <field input="line_start" parser="Int" description="One-based first physical line" />
       <field input="line_end" parser="Int" description="One-based last physical line" />

@@ -16,7 +16,7 @@
     </timeline>
 
     <fields>
-      <field input="task_uri" parser="String" description="identifier recorded by the task definition" />
+      <field input="task_uri" parser="String" qualifier="SCHTASK_URI" description="identifier recorded by the task definition" />
       <field input="format" parser="String" description="task file format" />
       <object input="principal" description="identity and privileges of the task principal">
         <field input="user_id" parser="String" description="account identifier of the task principal" />

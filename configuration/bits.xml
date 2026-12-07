@@ -48,7 +48,7 @@
       <field input="job_id" parser="String" description="GUID of the referencing job, when recorded" />
       <field input="file_index" parser="Int" description="Zero-based position in the job's file list" />
       <field input="file_id" parser="String" description="File GUID recorded in the ESE queue" />
-      <field input="remote_name" parser="String" qualifier="URL" description="Remote URL or path recorded for the transfer" />
+      <field input="remote_name" parser="String" description="Remote URL or path recorded for the transfer" />
       <field input="local_name" parser="String" qualifier="FILE_PATH" description="Local path recorded for the transfer" />
       <field input="temp_name" parser="String" qualifier="FILE_PATH" description="Temporary file path associated with the transfer" />
       <field input="bytes_total" parser="UInt" description="Expected number of bytes, when known" />

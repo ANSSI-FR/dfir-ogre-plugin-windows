@@ -23,10 +23,10 @@
       <field input="title" parser="String" description="Title recorded in the index" />
       <field input="file_owner" parser="String" description="Owner recorded for the indexed file" />
       <field input="indexed_computer_name" parser="String" description="Computer name stored with the indexed item" />
-      <field input="file_size" parser="UInt" description="File size recorded in the index" />
-      <field input="file_created" parser="DateTime" qualifier="TIMESTAMP" display_name="Indexed file creation time" />
-      <field input="file_modified" parser="DateTime" qualifier="TIMESTAMP" display_name="Indexed file modification time" />
-      <field input="file_accessed" parser="DateTime" qualifier="TIMESTAMP" display_name="Indexed file access time" />
+      <field input="file_size" parser="UInt" qualifier="FILE_SIZE" description="File size recorded in the index" />
+      <field input="file_created" parser="DateTime" qualifier="DATE_CREATION" display_name="Indexed file creation time" />
+      <field input="file_modified" parser="DateTime" qualifier="DATE_MODIFICATION" display_name="Indexed file modification time" />
+      <field input="file_accessed" parser="DateTime" qualifier="DATE_ACCESS" display_name="Indexed file access time" />
       <field input="indexed_at" parser="DateTime" qualifier="TIMESTAMP" display_name="Windows Search gather time" />
       <field input="item_date" parser="DateTime" qualifier="TIMESTAMP" display_name="Indexed item date" />
       <field input="link_visited_at" parser="DateTime" qualifier="TIMESTAMP" display_name="Indexed link visit time" />
@@ -51,8 +51,8 @@
       <field input="scope_id" parser="UInt" description="Scope identifier recorded for the document" />
       <field input="parent_scope_id" parser="UInt" description="Parent identifier recorded for the scope" />
       <field input="parent_name" parser="String" description="Name of the scope recorded in the path table" />
-      <field input="file_name" parser="String" description="Filename recorded by the gatherer" />
-      <field input="file_modified" parser="DateTime" qualifier="TIMESTAMP" display_name="Gatherer file modification time" />
+      <field input="file_name" parser="String" qualifier="FILE_NAME" description="Filename recorded by the gatherer" />
+      <field input="file_modified" parser="DateTime" qualifier="DATE_MODIFICATION" display_name="Gatherer file modification time" />
     </fields>
   </mapping>
 </plugin>
