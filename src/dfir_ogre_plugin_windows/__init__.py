@@ -67,7 +67,6 @@ from .registry.explorer_search_history import (
     RegExplorerSearchHistory as RegExplorerSearchHistory,
 )
 from .registry.mass_storage import RegMassStorageSystem as RegMassStorageSystem
-from .registry.mass_storage_evidence import RegMassStorageEvidence as RegMassStorageEvidence
 from .registry.mui_cache import RegMuiCache as RegMuiCache
 from .registry.network_configuration import RegNetworkConfig as RegNetworkConfig
 from .registry.pending_file_rename import RegPendingRename as RegPendingRename

@@ -2,7 +2,7 @@
 <plugin parser="SetupApiLog" file_encoding="UTF_8">
   <mapping data_type="setupapi_installation">
     <name>SetupAPI Installation</name>
-    <description>Each row represents a top-level section of a modern SetupAPI device log or legacy setupapi.log, including failed and unfinished operations. Unambiguous local dates are converted to UTC when the source timezone is known. The source_timezone_override parameter can supply the IANA timezone. Legacy completion times recorded without a date remain raw.</description>
+    <description>Each row represents a top-level section of a modern SetupAPI device log or legacy setupapi.log, including failed and unfinished operations. Unambiguous local dates are converted to UTC when the source timezone is known. The source_timezone_override parameter can supply the IANA timezone. Legacy completion times recorded without a date remain raw. Confirmed USB storage sections also include a normalized storage device identifier.</description>
     <short_description>Shows device and driver installation activity recorded by SetupAPI.</short_description>
     <category>Logs</category>
     <default_parser value="Ignore" />
@@ -28,6 +28,13 @@
       <field input="exit_code" parser="String" description="Hexadecimal code in the section exit status" />
       <field input="section_complete" parser="Bool" description="An explicit, unambiguous completion status was recorded" />
       <field input="line_start" parser="Int" description="One-based line number of the section header" />
+      <field input="storage_device_instance_id" parser="String" description="Normalized device identifier when the log or a matching SYSTEM hive identifies USB storage" />
+      <array>
+        <field input="usb_registry_paths" parser="String" qualifier="KEY_PATH" description="Enum USB instances identifying the device as storage" />
+      </array>
+      <field input="usb_system_hive" parser="String" description="Source SYSTEM hive used for the USB storage classification" />
+      <field input="reason" parser="String" description="Reason given in the device operation header" />
+      <field input="setupapi_timezone" parser="String" description="IANA timezone used for this log" />
     </fields>
   </mapping>
 </plugin>

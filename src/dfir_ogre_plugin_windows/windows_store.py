@@ -4,7 +4,7 @@ from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path, PureWindowsPath
 
-from dfir_ogre_common import BatchEntry, RunReport, resolve_getthis_sample
+from dfir_ogre_common import BatchEntry, Metadata, RunReport, resolve_getthis_sample
 
 
 @dataclass(frozen=True)
@@ -21,9 +21,13 @@ def _member(entry: BatchEntry) -> PureWindowsPath:
 
 
 def store_entry_basename(entry: BatchEntry) -> str:
-    if source := entry.metadata.original_filename:
-        return PureWindowsPath(source).name.casefold()
-    name = _member(entry).name
+    return source_basename(entry.file, entry.metadata)
+
+
+def source_basename(path: str, metadata: Metadata) -> str:
+    if metadata.original_filename:
+        return PureWindowsPath(metadata.original_filename).name.casefold()
+    name = PureWindowsPath(metadata.archive_filename or path).name
     encoded_name, _, _ = resolve_getthis_sample(name, None, None)
     return (encoded_name or name).casefold()
 

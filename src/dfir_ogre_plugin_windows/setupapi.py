@@ -2,10 +2,11 @@
 
 import codecs
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import cache
 from io import TextIOWrapper
 from itertools import chain
 from zoneinfo import ZoneInfo
@@ -17,11 +18,17 @@ from dfir_ogre_common import (
     PluginConfiguration,
     PluginDescription,
     Record,
+    Registry,
     RunConfiguration,
     RunReport,
 )
 
 from .common import record_from_fields, unambiguous_utc, value
+from .registry.mass_storage import (
+    USBSTOR_INTERFACE,
+    is_usb_storage_instance,
+    usbstor_instance_id,
+)
 from .system_timezone import effective_source_timezone
 
 _HEADER = re.compile(r"^>>>\s+\[(.+)\]$")
@@ -69,16 +76,6 @@ _LEGACY_RESULT = re.compile(
     r'Device install of "(?P<device>[^"]+)" (?P<status>finished successfully\.?|failed\b.*)',
     re.IGNORECASE,
 )
-
-
-@dataclass
-class DeviceInstall:
-    device_instance_id: str
-    reason: str | None
-    source_line: int
-    start: datetime | None = None
-    end: datetime | None = None
-    exit_status: str | None = None
 
 
 def _section_time(raw: str | None) -> datetime | None:
@@ -159,7 +156,7 @@ class _Section:
             if _INSTANCE_ID.fullmatch(device[1]):
                 self._device_ids.setdefault(device[1].casefold(), device[1])
 
-    def record(self, tz: ZoneInfo | None) -> Record:
+    def fields(self) -> dict:
         device_operation = _DEVICE_OPERATION.fullmatch(self.heading)
         if device_operation:
             operation, target = (
@@ -171,14 +168,19 @@ class _Section:
 
         target_inf = _inf_file(target)
         device_id = None
-        if device_operation and target_inf is None and _INSTANCE_ID.fullmatch(target):
+        if (
+            device_operation
+            and target_inf is None
+            and (_INSTANCE_ID.fullmatch(target) or _log_storage_id(target.casefold()))
+        ):
             device_id = target
         elif len(self._device_ids) == 1:
             device_id = next(iter(self._device_ids.values()))
 
         exit_code = _EXIT_CODE.search(self.exit_status or "")
-        fields = {
+        return {
             "operation": operation,
+            "reason": device_operation["reason"] if device_operation else None,
             "device_instance_id": device_id,
             "inf_file": target_inf or self.selected_inf or self.driver_inf_path,
             "driver": self.driver or self.driver_node,
@@ -189,7 +191,6 @@ class _Section:
             "section_complete": self.exit_status is not None,
             "line_start": self.line_start,
         }
-        return _record(fields, tz)
 
 
 @dataclass
@@ -233,7 +234,7 @@ class _LegacySection:
         if len(self.device_ids) < 2:
             self.device_ids.setdefault(name.casefold(), name)
 
-    def record(self, tz: ZoneInfo | None) -> Record:
+    def fields(self) -> dict:
         if self.device_ids:
             operation = "Device Install"
         elif self.class_install:
@@ -251,23 +252,20 @@ class _LegacySection:
         )
         status = self.exit_status if unambiguous else None
         exit_code = _EXIT_CODE.search(status or "")
-        return _record(
-            {
-                "operation": self.heading or operation,
-                "device_instance_id": device_id if unambiguous else None,
-                "inf_file": inf_file if unambiguous else None,
-                "driver": "NULL"
-                if self.null_driver and unambiguous and not inf_file
-                else None,
-                "start_time_raw": self.start_time_raw,
-                "end_time_raw": self.end_time_raw if status else None,
-                "exit_status": status,
-                "exit_code": exit_code[0] if exit_code else None,
-                "section_complete": status is not None,
-                "line_start": self.line_start,
-            },
-            tz,
-        )
+        return {
+            "operation": self.heading or operation,
+            "device_instance_id": device_id if unambiguous else None,
+            "inf_file": inf_file if unambiguous else None,
+            "driver": "NULL"
+            if self.null_driver and unambiguous and not inf_file
+            else None,
+            "start_time_raw": self.start_time_raw,
+            "end_time_raw": self.end_time_raw if status else None,
+            "exit_status": status,
+            "exit_code": exit_code[0] if exit_code else None,
+            "section_complete": status is not None,
+            "line_start": self.line_start,
+        }
 
 
 @contextmanager
@@ -285,7 +283,7 @@ def _open_log(path: str) -> Iterator[TextIOWrapper]:
 
 
 def _iter_sections(
-    lines: Iterator[tuple[int, str]], *, read_driver_details: bool = True
+    lines: Iterator[tuple[int, str]],
 ) -> Iterator[_Section]:
     section = None
     for number, line in lines:
@@ -305,7 +303,7 @@ def _iter_sections(
                 )
                 yield section
                 section = None
-            elif read_driver_details:
+            else:
                 section.read_driver_entry(line)
     if section is not None:
         yield section
@@ -325,9 +323,9 @@ def _iter_legacy_sections(lines: Iterator[tuple[int, str]]) -> Iterator[_LegacyS
         yield section
 
 
-def _iter_installation_records(
-    log: TextIOWrapper, tz: ZoneInfo | None
-) -> Iterator[Record]:
+def _iter_installation_sections(
+    log: TextIOWrapper,
+) -> Iterator[_Section | _LegacySection]:
     lines = enumerate(log, 1)
     sections: Iterator[_Section | _LegacySection]
     for number, source in lines:
@@ -338,24 +336,39 @@ def _iter_installation_records(
             sections = _iter_legacy_sections(chain(((number, source),), lines))
         else:
             continue
-        for section in sections:
-            yield section.record(tz)
+        yield from sections
         return
 
 
-def iter_device_installs(path: str) -> Iterator[DeviceInstall]:
-    with _open_log(path) as log:
-        for section in _iter_sections(enumerate(log, 1), read_driver_details=False):
-            install = _DEVICE_OPERATION.fullmatch(section.heading)
-            if install and install["action"].lower() == "device install":
-                yield DeviceInstall(
-                    install["target"],
-                    install["reason"],
-                    section.line_start,
-                    _section_time(section.start_time_raw),
-                    _section_time(section.end_time_raw),
-                    section.exit_status,
-                )
+def _log_storage_id(normalized: str) -> str | None:
+    if re.fullmatch(r"usbstor\\[^\\]+\\[^\\]+", normalized):
+        return normalized
+    if normalized.startswith(
+        ("swd\\wpdbusenum\\", "storage\\volume\\", "wpdbusenumroot\\umb\\")
+    ):
+        match = USBSTOR_INTERFACE.search(normalized)
+        if match:
+            return usbstor_instance_id(match[1], match[2])
+    return None
+
+
+def _storage_instance(
+    device_id: str | None, usb_paths: Callable[[str], list[str]], source: str | None
+) -> dict:
+    if not device_id:
+        return {}
+    normalized = device_id.casefold()
+    if storage_id := _log_storage_id(normalized):
+        return {"storage_device_instance_id": storage_id}
+    if normalized.startswith("usb\\vid_"):
+        paths = usb_paths(normalized)
+        if paths:
+            return {
+                "storage_device_instance_id": normalized,
+                "usb_registry_paths": paths,
+                "usb_system_hive": source,
+            }
+    return {}
 
 
 class SetupApiLog(OgrePlugin):
@@ -364,6 +377,7 @@ class SetupApiLog(OgrePlugin):
             "SetupApiLog",
             "Read Windows SetupAPI installation logs",
             accepts_source_timezone=True,
+            accepts_system_hive=True,
         )
 
     def parse(
@@ -372,6 +386,9 @@ class SetupApiLog(OgrePlugin):
         plugin_file: str,
         run_config: RunConfiguration,
         metadata: Metadata,
+        *,
+        system_hive: str | None = None,
+        system_hive_source: str | None = None,
     ) -> RunReport:
         plugin_config = PluginConfiguration.load(plugin_file)
         report = RunReport()
@@ -379,11 +396,44 @@ class SetupApiLog(OgrePlugin):
             metadata, run_config, report, legacy_parameter="setupapi_timezone"
         )
 
+        @cache
+        def usb_roots():
+            if system_hive:
+                try:
+                    hive = Registry.load(system_hive, r"\HKLM\SYSTEM")
+                    return hive.glob_keys(r"\HKLM\SYSTEM\*ControlSet*\Enum\USB")
+                except Exception as error:
+                    report.add_error(f"{system_hive_source or system_hive}: {error}")
+            return []
+
+        @cache
+        def usb_paths(instance_id: str) -> list[str]:
+            _, vendor, serial = instance_id.split("\\")
+            paths = []
+            try:
+                for root in usb_roots():
+                    key = root.sub_key(vendor)
+                    instance = key.sub_key(serial) if key else None
+                    if instance and is_usb_storage_instance(instance):
+                        paths.append(instance.path)
+            except Exception as error:
+                report.add_error(f"{system_hive_source or system_hive}: {error}")
+            return sorted(paths)
+
         with Output(run_config, plugin_config, metadata) as output:
             try:
                 with _open_log(input_file) as log:
-                    for record in _iter_installation_records(log, tz):
-                        output.write(record)
+                    for section in _iter_installation_sections(log):
+                        fields = section.fields()
+                        fields.update(
+                            _storage_instance(
+                                fields["device_instance_id"],
+                                usb_paths,
+                                system_hive_source,
+                            )
+                        )
+                        fields["setupapi_timezone"] = tz.key if tz else None
+                        output.write(_record(fields, tz))
             except Exception as error:
                 report.add_error(str(error))
             report.add_output_report(output.get_report())

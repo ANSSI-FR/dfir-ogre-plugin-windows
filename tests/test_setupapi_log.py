@@ -19,6 +19,7 @@ class TestSetupApiLog(TestCase):
         params=None,
         original_filename=r"C:\Windows\INF\setupapi.dev.20240102.log",
         source_timezone=None,
+        system_hive=None,
     ):
         with TemporaryDirectory() as temporary:
             folder = Path(temporary)
@@ -41,6 +42,8 @@ class TestSetupApiLog(TestCase):
                     params=params or {},
                 ),
                 metadata,
+                system_hive=system_hive,
+                system_hive_source="collected/SYSTEM" if system_hive else None,
             )
             self.assertIsNone(report.last_error)
             self.assertEqual(report.num_errors, 0)
@@ -234,3 +237,33 @@ class TestSetupApiLog(TestCase):
         self.assertEqual(uninstall["device_instance_id"], r"ROOT\BIOMETRIC\0000")
         self.assertEqual(install["device_instance_id"], r"SWD\EXAMPLE\{DEVICE-GUID}")
         self.assertNotIn("device_instance_id", ambiguous)
+
+    def test_storage_classification_enriches_existing_sections(self):
+        direct = r"USBSTOR\Disk&Ven_Example\SERIAL"
+        wrapped = r"SWD\WPDBUSENUM\_??_USBSTOR#Disk&Ven_Example#SERIAL#{53f56307-b6bf-11d0-94f2-00a0c91efb8b}"
+        bus = r"USB\VID_8564&PID_1000\23NPMBDVM3GMSLXI"
+        other = r"USB\VID_1111&PID_2222\Other"
+        devices = [direct, wrapped, bus, other]
+        log = "".join(
+            f">>> [Device Install (Hardware initiated) - {device}]\n"
+            for device in devices
+        )
+        for hive in (None, str(Path(DATA_FOLDER) / "hive/SYSTEM_WITH_STORAGE.dat")):
+            with self.subTest(hive=hive):
+                rows, _ = self.parse_log(log.encode(), system_hive=hive)
+                self.assertEqual([r["device_instance_id"] for r in rows], devices)
+                self.assertTrue(all(r["reason"] == "Hardware initiated" for r in rows))
+                self.assertEqual(
+                    [r["storage_device_instance_id"] for r in rows[:2]],
+                    [direct.lower()] * 2,
+                )
+                if hive:
+                    self.assertEqual(rows[2]["storage_device_instance_id"], bus.lower())
+                    self.assertEqual(rows[2]["usb_system_hive"], "collected/SYSTEM")
+                    self.assertEqual(
+                        rows[2]["usb_registry_paths"],
+                        [rf"HKLM\SYSTEM\ControlSet001\Enum\{bus}"],
+                    )
+                else:
+                    self.assertNotIn("storage_device_instance_id", rows[2])
+                self.assertNotIn("storage_device_instance_id", rows[3])

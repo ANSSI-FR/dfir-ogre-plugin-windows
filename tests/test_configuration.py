@@ -52,7 +52,7 @@ class ConfigurationTest(TestCase):
         }
         for command in (
             "HiveKey",
-            "RegMassStorageEvidence",
+            "RegMassStorageSystem",
             "RegScheduledTask",
             "RegShellBag",
             "LnkBatched",

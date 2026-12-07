@@ -4,10 +4,10 @@
     <name>Mass Storage</name>
     <description
     ><![CDATA[
-Each row consolidates SYSTEM registry evidence for a mass-storage device, including device identifiers, drive mappings, registry owner SIDs and Plug and Play lifecycle dates. The Mass Storage evidence parser adds records from user profiles, ReadyBoost and SetupAPI.
+Each row represents a SYSTEM device, a MountPoints2 volume in a user profile, or a ReadyBoost entry in SOFTWARE. The record_kind field identifies the source. A MountPoints2 timestamp is the modification time of the registry key.
 ]]>
     </description>
-    <short_description>Lists mass-storage devices recorded in SYSTEM, with USB identifiers, volume mappings and timestamps.</short_description>
+    <short_description>Lists SYSTEM devices, per-profile mount points and ReadyBoost registry observations.</short_description>
     <category>File System</category>
     <default_parser value="Ignore" />
     <default_date_pattern value='iso' />
@@ -23,9 +23,13 @@ Each row consolidates SYSTEM registry evidence for a mass-storage device, includ
         <output_name value="vendor" />
         <output_name value="product" />
         <output_name value="instance_id" />
+        <output_name value="profile_path" />
+        <output_name value="volume_label" />
       </description>
       <additional_description>
-         <output_name value="class_id" />
+        <output_name value="class_id" />
+        <output_name value="volume_guid" />
+        <output_name value="device_instance_id" />
       </additional_description>
     </timeline>
 
@@ -167,6 +171,7 @@ Each row consolidates SYSTEM registry evidence for a mass-storage device, includ
       <array>
         <field
           input="registry_path"
+          qualifier="KEY_PATH"
           parser="String"
           description="registry key paths that contributed to this device record"
         />
@@ -230,7 +235,7 @@ Each row consolidates SYSTEM registry evidence for a mass-storage device, includ
         input="emdmgmt_last_modified"
         parser="DateTime"
         qualifier="DATE_MODIFICATION"
-        display_name="mdmgmt last modified"
+        display_name="EMDMgmt key modified"
         description="last modification timestamp of the EMDMGMT registry key"
       />
 
@@ -265,6 +270,17 @@ Each row consolidates SYSTEM registry evidence for a mass-storage device, includ
         display_name="Usb last removal"
         description="timestamp of the most recent device removal"
       />
+      <field input="record_kind" parser="String" description="system_device, mount_point or readyboost" />
+      <field input="mount_point_last_modified" parser="DateTime" qualifier="DATE_MODIFICATION" display_name="MountPoints2 key modified" />
+      <field input="profile_path" parser="String" description="Parent directory of the original user hive" />
+      <field input="autoplay_clsid" parser="String" description="Stored AutoPlay drop target CLSID" />
+      <field input="autorun_command" parser="String" description="Stored AutoRun command" />
+      <field input="mounted_devices_system_hive" parser="String" description="Source SYSTEM hive used for the volume link" />
+      <field input="volume_link_ambiguous" parser="Bool" description="Multiple USBSTOR identities found for the volume GUID" />
+      <field input="physical_device_size_mb" parser="Int" description="PhysicalDeviceSizeMB value when recorded" />
+      <array>
+        <field input="attributes" parser="Int" description="First three raw DWORDs of the ReadyBoost Attributes value" />
+      </array>
     </fields>
   </mapping>
 
