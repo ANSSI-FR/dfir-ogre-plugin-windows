@@ -191,6 +191,54 @@ class TestLnkFatTimestamps(TestCase):
             "2024-06-29T17:42:58.000000+00:00",
         )
 
+    def test_prepared_lnk_uses_only_the_source_timezone(self):
+        plugin_file = os.path.join(CONF_FOLDER, "lnk_batched.xml")
+        lnk_file = os.path.join(DATA_FOLDER, "lnk", "desktop.lnk.data")
+        run_config = RunConfiguration(
+            [OutputConfiguration("unused", TEMP_FOLDER, with_timeline=False)],
+            params={"source_timezone_prepared": "true"},
+        )
+        metadata = Metadata("test")
+        metadata.original_filename = "desktop.lnk"
+        for source_zone, expected in (
+            (None, None),
+            ("Europe/Paris", "2024-06-29T15:42:58+00:00"),
+        ):
+            with self.subTest(source_zone=source_zone):
+                metadata.source_timezone = source_zone
+                item = {"modification_time": "2024-06-29T17:42:58+00:00"}
+                parsed_lnk = {"lnk": [{"target": {"items": [item]}}]}
+                with patch(
+                    "dfir_ogre_plugin_windows.lnk.parse_jumplist",
+                    return_value=parsed_lnk,
+                ):
+                    report = LnkBatched().parse(
+                        [BatchEntry(lnk_file, run_config, metadata)], plugin_file
+                    )
+
+                self.assertIsNone(report.last_error)
+                self.assertEqual(item["modification_time"], expected)
+
+    def test_simple_lnk_normalizes_dos_fat_with_the_source_timezone(self):
+        plugin_file = os.path.join(CONF_FOLDER, "lnk_batched.xml")
+        lnk_file = os.path.join(DATA_FOLDER, "lnk", "desktop.lnk.data")
+        run_config = RunConfiguration(
+            [OutputConfiguration("unused", TEMP_FOLDER, with_timeline=False)]
+        )
+        metadata = Metadata("test")
+        metadata.source_timezone = "Europe/Paris"
+        item = {"modification_time": "2024-06-29T17:42:58+00:00"}
+        parsed_lnk = {"lnk": [{"target": {"items": [item]}}]}
+
+        with patch(
+            "dfir_ogre_plugin_windows.lnk.parse_jumplist",
+            return_value=parsed_lnk,
+        ):
+            report = Lnk().parse(lnk_file, plugin_file, run_config, metadata)
+
+        self.assertIsNone(report.last_error)
+        self.assertEqual(item["modification_time"], "2024-06-29T15:42:58+00:00")
+
     def test_batched_lnk_without_system_reports_and_uses_utc_fallback(self):
         plugin_file = os.path.join(CONF_FOLDER, "lnk_batched.xml")
         lnk_file = os.path.join(DATA_FOLDER, "lnk", "desktop.lnk.data")

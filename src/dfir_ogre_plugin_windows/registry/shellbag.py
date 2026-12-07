@@ -18,14 +18,15 @@ from dfir_ogre_common import (
 )
 
 from dfir_ogre_plugin_windows.common import (
-    fat_datetime_to_utc,
+    fat_datetime_to_local,
+    unambiguous_utc,
     value,
 )
 from dfir_ogre_plugin_windows.system_timezone import (
+    batch_entry_timezones,
     entry_snapshot as snapshot_key,
     entry_source_basename as source_basename,
     is_system_hive,
-    resolve_system_timezone_or_utc,
 )
 
 logger = logging.getLogger(__name__)
@@ -43,6 +44,7 @@ class RegShellBag(OgreBatchedPlugin):
             "RegShellBag",
             "Get shellbags (browsed directories) from the UsrClass hive",
             accepts_recovered_registry=True,
+            accepts_source_timezone=True,
         )
 
     def parse(
@@ -54,13 +56,9 @@ class RegShellBag(OgreBatchedPlugin):
         plugin_config = PluginConfiguration.load(plugin_file)
 
         for snapshot, batch in group_shellbag_inputs(input_files).items():
-            if not batch.usrclass_entries:
-                continue
-
-            timezone_info = resolve_shellbag_timezone(
-                batch.system_entries, snapshot, report
-            )
-            for entry in batch.usrclass_entries:
+            for entry, timezone_info in batch_entry_timezones(
+                batch.usrclass_entries, batch.system_entries, snapshot, report
+            ):
                 self.parse_usrclass(entry, plugin_config, timezone_info, report)
 
         return report
@@ -69,7 +67,7 @@ class RegShellBag(OgreBatchedPlugin):
         self,
         entry: BatchEntry,
         plugin_config: PluginConfiguration,
-        timezone_info: tzinfo,
+        timezone_info: tzinfo | None,
         report: RunReport,
     ) -> None:
         try:
@@ -153,14 +151,6 @@ def group_shellbag_inputs(
             batch.system_entries.append(entry)
 
     return grouped
-
-
-def resolve_shellbag_timezone(
-    system_entries: List[BatchEntry],
-    snapshot: Optional[str],
-    report: RunReport,
-) -> tzinfo:
-    return resolve_system_timezone_or_utc(system_entries, snapshot, report)
 
 
 @dataclass
@@ -391,9 +381,9 @@ class ShellItem:
     def add_fat_datetime(
         self, record: Record, field_name: str, fat_datetime: int
     ) -> None:
-        utc_datetime = None
-        if self.timezone_info is not None:
-            utc_datetime = fat_datetime_to_utc(fat_datetime, self.timezone_info)
+        utc_datetime = unambiguous_utc(
+            fat_datetime_to_local(fat_datetime), self.timezone_info
+        )
         record.add(field_name, value(utc_datetime))
 
 

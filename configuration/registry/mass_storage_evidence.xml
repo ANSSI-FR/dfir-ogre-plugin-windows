@@ -55,7 +55,7 @@
   <mapping data_type="mass_storage_setupapi">
     <name>Mass Storage SetupAPI</name>
     <short_description>Shows USB storage device installation sections and their outcomes.</short_description>
-    <description>Lists SetupAPI device installation sections concerning USB storage, including failed or unfinished sections. Local dates are preserved. Set setupapi_timezone to the verified IANA timezone of the source in the mapping to emit unambiguous UTC dates.</description>
+    <description>Lists SetupAPI device installation sections concerning USB storage, including failed or unfinished sections. Local dates are preserved. UTC dates are available when the log's source timezone is known and the local time is unambiguous. The source_timezone_override parameter can supply the IANA timezone.</description>
     <category>File System</category>
     <default_parser value="Ignore" />
     <default_date_pattern value="iso" />
@@ -81,7 +81,7 @@
       <field input="source_line" parser="Int" description="One-based line number of the section header" />
       <field input="section_start_local" parser="String" />
       <field input="section_end_local" parser="String" />
-      <field input="setupapi_timezone" parser="String" description="IANA timezone supplied for this log" />
+      <field input="setupapi_timezone" parser="String" description="IANA timezone used for this log" />
       <field input="section_start_utc" parser="DateTime" qualifier="TIMESTAMP" display_name="Device installation section started" />
       <field input="section_end_utc" parser="DateTime" qualifier="TIMESTAMP" display_name="Device installation section ended" />
       <field input="exit_status" parser="String" />

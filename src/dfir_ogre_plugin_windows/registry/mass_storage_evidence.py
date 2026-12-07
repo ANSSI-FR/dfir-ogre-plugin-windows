@@ -7,7 +7,7 @@ from dataclasses import dataclass, field
 from pathlib import PureWindowsPath
 from typing import Iterator
 from uuid import UUID
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from dfir_ogre_common import (
     BatchEntry,
@@ -22,7 +22,11 @@ from dfir_ogre_common import (
 
 from ..common import unambiguous_utc, value
 from ..setupapi import iter_device_installs
-from ..system_timezone import entry_snapshot, entry_source_basename
+from ..system_timezone import (
+    effective_source_timezone,
+    entry_snapshot,
+    entry_source_basename,
+)
 from .mass_storage import iter_mounted_devices, usbstor_instance_id
 
 
@@ -54,6 +58,7 @@ class RegMassStorageEvidence(OgreBatchedPlugin):
             "RegMassStorageEvidence",
             "Collect MassStorage evidence from MountPoints2, ReadyBoost and SetupAPI",
             accepts_recovered_registry=True,
+            accepts_source_timezone=True,
         )
 
     def parse(self, input_files: list[BatchEntry], plugin_file: str) -> RunReport:
@@ -71,18 +76,28 @@ class RegMassStorageEvidence(OgreBatchedPlugin):
             ].append(entry)
 
         for entries in groups.values():
-            system_entries = [
-                e for e in entries if entry_source_basename(e) == "system"
-            ]
-            supporting = [e for e in entries if entry_source_basename(e) != "system"]
-            if not supporting:
-                continue
-            system = SystemEvidence()
-            if len(system_entries) == 1:
-                system = read_system_evidence(system_entries[0], report)
-
-            for entry in supporting:
+            system_entries = []
+            supporting = []
+            for entry in entries:
                 name = entry_source_basename(entry)
+                if name == "system":
+                    system_entries.append(entry)
+                else:
+                    supporting.append((name, entry))
+            needs_volumes = any(
+                name in ("ntuser.dat", "ntuser.man") for name, _ in supporting
+            )
+            needs_usb = any(_SETUPAPI_FILE.fullmatch(name) for name, _ in supporting)
+            system = SystemEvidence()
+            if len(system_entries) == 1 and (needs_volumes or needs_usb):
+                system = read_system_evidence(
+                    system_entries[0],
+                    report,
+                    needs_volumes=needs_volumes,
+                    needs_usb=needs_usb,
+                )
+
+            for name, entry in supporting:
                 try:
                     if name == "software":
                         data_type = "mass_storage_readyboost"
@@ -92,15 +107,12 @@ class RegMassStorageEvidence(OgreBatchedPlugin):
                         records = mount_point_records(entry, system)
                     elif _SETUPAPI_FILE.fullmatch(name):
                         data_type = "mass_storage_setupapi"
-                        tz = None
-                        tz_name = entry.run_config.params.get("setupapi_timezone")
-                        if tz_name:
-                            try:
-                                tz = ZoneInfo(tz_name)
-                            except (ValueError, ZoneInfoNotFoundError):
-                                report.add_error(
-                                    f"Invalid SetupAPI timezone: {tz_name!r}"
-                                )
+                        tz = effective_source_timezone(
+                            entry.metadata,
+                            entry.run_config,
+                            report,
+                            legacy_parameter="setupapi_timezone",
+                        )
                         records = setupapi_records(entry.file, system, tz)
                     else:
                         continue
@@ -119,30 +131,40 @@ class RegMassStorageEvidence(OgreBatchedPlugin):
         return report
 
 
-def read_system_evidence(entry: BatchEntry, report: RunReport) -> SystemEvidence:
+def read_system_evidence(
+    entry: BatchEntry,
+    report: RunReport,
+    *,
+    needs_volumes: bool,
+    needs_usb: bool,
+) -> SystemEvidence:
     evidence = SystemEvidence(
         source=entry.metadata.original_filename or entry.metadata.archive_filename
     )
     try:
         system = Registry.load(entry.file, r"\HKLM\SYSTEM")
-        for key in system.glob_keys(r"\HKLM\SYSTEM\MountedDevices"):
-            for device in iter_mounted_devices(key, report):
-                device_id = usbstor_instance_id(device.class_id, device.instance_id)
-                if device.volume_guid and device_id:
-                    evidence.volume_devices.setdefault(
-                        device.volume_guid.lower(), set()
-                    ).add(device_id)
+        if needs_volumes:
+            for key in system.glob_keys(r"\HKLM\SYSTEM\MountedDevices"):
+                for device in iter_mounted_devices(key, report):
+                    device_id = usbstor_instance_id(device.class_id, device.instance_id)
+                    if device.volume_guid and device_id:
+                        evidence.volume_devices.setdefault(
+                            device.volume_guid.lower(), set()
+                        ).add(device_id)
 
-        for key in system.glob_keys(r"\HKLM\SYSTEM\*ControlSet*\Enum\USB\VID*"):
-            for instance in key.sub_keys():
-                service = instance.value_data("Service")
-                if isinstance(service, str) and service.upper() in (
-                    "DISK",
-                    "USBSTOR",
-                    "USTOR2K",
-                ):
-                    device_id = f"USB\\{key.name}\\{instance.name}".casefold()
-                    evidence.usb_storage.setdefault(device_id, set()).add(instance.path)
+        if needs_usb:
+            for key in system.glob_keys(r"\HKLM\SYSTEM\*ControlSet*\Enum\USB\VID*"):
+                for instance in key.sub_keys():
+                    service = instance.value_data("Service")
+                    if isinstance(service, str) and service.upper() in (
+                        "DISK",
+                        "USBSTOR",
+                        "USTOR2K",
+                    ):
+                        device_id = f"USB\\{key.name}\\{instance.name}".casefold()
+                        evidence.usb_storage.setdefault(device_id, set()).add(
+                            instance.path
+                        )
     except Exception as e:
         report.add_error(f"{entry.metadata.original_filename or entry.file}: {e}")
     return evidence

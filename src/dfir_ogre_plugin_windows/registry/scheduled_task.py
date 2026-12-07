@@ -19,13 +19,18 @@ from dfir_ogre_common import (
     Value,
 )
 
-from dfir_ogre_plugin_windows.common import filetime_to_utc, normalize_guid, value
+from dfir_ogre_plugin_windows.common import (
+    filetime_to_utc,
+    normalize_guid,
+    unambiguous_utc,
+    value,
+)
 from dfir_ogre_plugin_windows.security_descriptor import SecurityDescriptor
 from dfir_ogre_plugin_windows.system_timezone import (
+    batch_entry_timezones,
     entry_snapshot,
     entry_source_basename,
     is_system_hive,
-    resolve_system_timezone_or_utc,
 )
 
 logger = logging.getLogger(__name__)
@@ -62,11 +67,11 @@ def group_scheduled_task_inputs(
 
 def registration_date_to_utc(
     registration_date: str,
-    source_timezone: tzinfo,
-) -> datetime:
+    source_timezone: tzinfo | None,
+) -> datetime | None:
     parsed = date_parser.parse(registration_date)
     if parsed.tzinfo is None:
-        parsed = parsed.replace(tzinfo=source_timezone, fold=0)
+        return unambiguous_utc(parsed, source_timezone)
     return parsed.astimezone(timezone.utc)
 
 
@@ -76,6 +81,7 @@ class RegScheduledTask(OgreBatchedPlugin):
             "RegScheduledTask",
             "Get scheduled tasks from the Software hive",
             accepts_recovered_registry=True,
+            accepts_source_timezone=True,
         )
 
     def parse(
@@ -87,15 +93,9 @@ class RegScheduledTask(OgreBatchedPlugin):
         report = RunReport()
 
         for snapshot, batch in group_scheduled_task_inputs(input_files).items():
-            if not batch.software_entries:
-                continue
-
-            timezone_info = resolve_system_timezone_or_utc(
-                batch.system_entries,
-                snapshot,
-                report,
-            )
-            for entry in batch.software_entries:
+            for entry, timezone_info in batch_entry_timezones(
+                batch.software_entries, batch.system_entries, snapshot, report
+            ):
                 self.parse_software(entry, plugin_config, timezone_info, report)
 
         return report
@@ -104,7 +104,7 @@ class RegScheduledTask(OgreBatchedPlugin):
         self,
         entry: BatchEntry,
         plugin_config: PluginConfiguration,
-        timezone_info: tzinfo,
+        timezone_info: tzinfo | None,
         report: RunReport,
     ) -> None:
         key_paths = [
@@ -140,7 +140,7 @@ class RegScheduledTask(OgreBatchedPlugin):
         output: Output,
         task_cache_key: RegKey,
         report: RunReport,
-        timezone_info: tzinfo,
+        timezone_info: tzinfo | None,
     ):
         tasks = task_cache_key.sub_key("Tasks")
 

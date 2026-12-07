@@ -10,7 +10,9 @@ from . import CONF_FOLDER
 
 
 class TestW3CLogs(TestCase):
-    def parse_log(self, parser, descriptor, data_type, payload, params=None):
+    def parse_log(
+        self, parser, descriptor, data_type, payload, params=None, source_timezone=None
+    ):
         with TemporaryDirectory() as work:
             root = Path(work)
             source = root / "extracted.data"
@@ -22,11 +24,14 @@ class TestW3CLogs(TestCase):
                 ],
                 params=params or {},
             )
+            metadata = Metadata("test-host")
+            if source_timezone is not None:
+                metadata.source_timezone = source_timezone
             report = parser.parse(
                 str(source),
                 str(Path(CONF_FOLDER) / descriptor),
                 configuration,
-                Metadata("test-host"),
+                metadata,
             )
             records, events = (
                 [
@@ -48,7 +53,11 @@ class TestW3CLogs(TestCase):
             "22 404 /two - HEAD 2026-03-01 12:00:02.1234 192.0.2.13 -"
         )
         report, records, events = self.parse_log(
-            IisW3CLog(), "iis_w3c.xml", "iis_w3c_request", text.encode("utf-8-sig")
+            IisW3CLog(),
+            "iis_w3c.xml",
+            "iis_w3c_request",
+            text.encode("utf-8-sig"),
+            source_timezone="Europe/Paris",
         )
         self.assertIsNone(report.last_error)
         first, second = records
@@ -151,6 +160,24 @@ class TestW3CLogs(TestCase):
             ["2026-01-03T00:03:04.000000+00:00", "2026-01-03T02:03:04.000000+00:00"],
         )
         self.assertNotIn("event_time", records[2])
+
+        report, records, events = self.parse_log(
+            WindowsFirewallLog(),
+            "windows_firewall_log.xml",
+            "windows_firewall_event",
+            text,
+            source_timezone="Europe/Paris",
+        )
+        self.assertIsNone(report.last_error)
+        self.assertEqual(
+            [event["timestamp"] for event in events],
+            [
+                "2026-01-03T00:03:04.000000+00:00",
+                "2026-01-03T02:03:04.000000+00:00",
+                "2026-01-03T01:03:04.000000+00:00",
+            ],
+        )
+        self.assertEqual(records[2]["event_time_raw"], "2026-01-03 02:03:04")
 
     def test_malformed_rows_and_headers_do_not_shift_later_columns(self):
         text = (

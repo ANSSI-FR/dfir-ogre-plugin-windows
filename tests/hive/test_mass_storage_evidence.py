@@ -22,10 +22,20 @@ class TestMassStorageEvidence(TestCase):
         self.addCleanup(work.cleanup)
         self.folder = Path(work.name)
 
-    def entry(self, file, original_path, name, snapshot=None, params=None):
+    def entry(
+        self,
+        file,
+        original_path,
+        name,
+        snapshot=None,
+        params=None,
+        source_timezone=None,
+    ):
         metadata = Metadata("workstation")
         metadata.original_filename = original_path
         metadata.vss = snapshot
+        if source_timezone is not None:
+            metadata.source_timezone = source_timezone
         run_config = RunConfiguration(
             [OutputConfiguration(name, str(self.folder), include_empty=False)],
             params=params,
@@ -47,7 +57,12 @@ class TestMassStorageEvidence(TestCase):
         entry = self.entry(
             HIVES / "SOFTWARE.dat", r"C:\Windows\System32\config\SOFTWARE", "software"
         )
-        self.assertIsNone(self.parse(entry).last_error)
+        unavailable_system = self.entry(
+            self.folder / "unavailable.dat",
+            r"C:\Windows\System32\config\SYSTEM",
+            "system",
+        )
+        self.assertIsNone(self.parse(entry, unavailable_system).last_error)
         records = self.records("software", "mass_storage_readyboost")
         self.assertEqual(len(records), 2)
         record = next(row for row in records if row["volume_label"] == "NP")
@@ -133,6 +148,26 @@ class TestMassStorageEvidence(TestCase):
         self.assertEqual(first["section_start_utc"], "2024-01-02T11:00:00.001000+00:00")
         self.assertEqual(second["section_start_local"], "2024-10-27T02:30:00")
         self.assertNotIn("section_start_utc", second)
+
+    def test_setupapi_uses_each_log_metadata_timezone(self):
+        log = self.folder / "setupapi.dev.log"
+        log.write_text(
+            f">>>  [Device Install - {DEVICE_ID}]\n"
+            ">>>  Section start 2024/01/02 12:00:00.001\n"
+            "<<<  [Exit status: SUCCESS]\n"
+        )
+        entries = [
+            self.entry(log, None, "paris", source_timezone="Europe/Paris"),
+            self.entry(log, None, "new_york", source_timezone="America/New_York"),
+        ]
+        self.assertIsNone(self.parse(*entries).last_error)
+        (paris,) = self.records("paris", "mass_storage_setupapi")
+        (new_york,) = self.records("new_york", "mass_storage_setupapi")
+        self.assertEqual(paris["section_start_utc"], "2024-01-02T11:00:00.001000+00:00")
+        self.assertEqual(
+            new_york["section_start_utc"], "2024-01-02T17:00:00.001000+00:00"
+        )
+        self.assertEqual(paris["section_start_local"], new_york["section_start_local"])
 
     def test_setupapi_usb_bus_instance_uses_system_evidence_from_same_snapshot(self):
         usb_id = r"USB\VID_8564&PID_1000\23NPMBDVM3GMSLXI"

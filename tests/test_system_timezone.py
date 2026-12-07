@@ -67,3 +67,44 @@ class TestSystemTimezoneFallback(TestCase):
         self.assertEqual(str(timezone_info), "Europe/Paris")
         self.assertEqual(report.num_errors, 0)
         self.assertIsNone(report.last_error)
+
+
+class TestSourceTimezone(TestCase):
+    def test_reads_iana_name_from_system_hive(self):
+        path = os.path.join(DATA_FOLDER, "hive", "SYSTEM.dat")
+        self.assertEqual(system_timezone.read_source_timezone(path), "Europe/Paris")
+
+    def test_effective_timezone_precedence(self):
+        metadata = Metadata("test")
+        metadata.source_timezone = "Europe/Paris"
+        alias = "setupapi_timezone"
+        for params, expected in (
+            ({}, "Europe/Paris"),
+            ({alias: "America/New_York"}, "America/New_York"),
+            (
+                {alias: "America/New_York", "source_timezone_override": "Asia/Tokyo"},
+                "Asia/Tokyo",
+            ),
+        ):
+            with self.subTest(params=params):
+                report = RunReport()
+                zone = system_timezone.effective_source_timezone(
+                    metadata,
+                    RunConfiguration([], params=params),
+                    report,
+                    legacy_parameter=alias,
+                )
+                self.assertEqual(zone.key, expected)
+                self.assertIsNone(report.last_error)
+
+    def test_invalid_override_does_not_fall_back_to_metadata(self):
+        metadata = Metadata("test")
+        metadata.source_timezone = "Europe/Paris"
+        report = RunReport()
+        zone = system_timezone.effective_source_timezone(
+            metadata,
+            RunConfiguration([], params={"source_timezone_override": "Invalid/Zone"}),
+            report,
+        )
+        self.assertIsNone(zone)
+        self.assertIn("Invalid/Zone", report.last_error)

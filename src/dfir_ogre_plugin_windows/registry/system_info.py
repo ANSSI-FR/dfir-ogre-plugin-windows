@@ -4,7 +4,6 @@ from datetime import datetime, timezone
 import os
 import re
 from typing import Any, List, Set
-from zoneinfo import ZoneInfo
 from dfir_ogre_common import (
     OgreBatchedPlugin,
     BatchEntry,
@@ -17,7 +16,13 @@ from dfir_ogre_common import (
     Value,
 )
 
-from dfir_ogre_plugin_windows.common import filetime_to_utc, value,win_tz_to_iana
+from dfir_ogre_plugin_windows.common import filetime_to_utc, value
+from dfir_ogre_plugin_windows.system_timezone import (
+    effective_source_timezone,
+    needs_legacy_source_timezone,
+    windows_timezone_name,
+    windows_timezone_to_iana,
+)
 from dfir_ogre_plugin_windows.wer import Dict
 
 logger = logging.getLogger(__name__)
@@ -31,8 +36,9 @@ class RegSystemInfo(OgreBatchedPlugin):
     def description(self) -> PluginDescription:
         return PluginDescription(
             "RegSystemInfo",
-            "Get system info from the SYSTEM and SOFWARE hives",
+            "Get system info from the SYSTEM and SOFTWARE hives",
             accepts_recovered_registry=True,
+            accepts_source_timezone=True,
         )
 
     def parse(
@@ -76,26 +82,27 @@ class RegSystemInfo(OgreBatchedPlugin):
 
         record.add("computer_name", value(computer_name))
 
-        timezone_name = get_data(reg.system,'\\HKLM\\SYSTEM\\'+current_control_set+'\\Control\\TimeZoneInformation', "TimeZoneKeyName")
+        timezone_name = windows_timezone_name(reg.system, current_control_set)
         record.add("timezone_windows", value(timezone_name))
 
-        iana_timezone = win_tz_to_iana.get(str(timezone_name), None)
+        hive_zone = windows_timezone_to_iana(timezone_name)
+        record.add("timezone_iana", value(hive_zone.key if hive_zone else None))
 
-        if iana_timezone:
-            timezone_info  = ZoneInfo(iana_timezone)
-        else:
-            timezone_info = None # fallback to the local timezone of the machine that runs this program
-
-        record.add("timezone_iana", value(iana_timezone))
-
-        tmp_local_install_date = get_data(reg.software,"\\HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion","InstallDate")
-
-        if tmp_local_install_date:
-            lid = datetime.fromtimestamp(float(tmp_local_install_date), tz=timezone_info)
-            #do not write it as a date to avoid putting it in the timeline
-            record.add("install_date_local", value(str(lid)))
-            install_date = lid.astimezone(timezone.utc)
+        install_epoch = get_data(
+            reg.software, "\\HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion", "InstallDate"
+        )
+        if install_epoch:
+            install_date = datetime.fromtimestamp(float(install_epoch), tz=timezone.utc)
             record.add("install_date", value(install_date))
+
+            metadata = reg.batch_entry.metadata
+            run_config = reg.batch_entry.run_config
+            zone = effective_source_timezone(metadata, run_config, report)
+            if zone is None and needs_legacy_source_timezone(metadata, run_config):
+                zone = hive_zone
+            if zone is not None:
+                # The local rendering is for display, so it remains a string.
+                record.add("install_date_local", value(str(install_date.astimezone(zone))))
 
 
         build_number = get_data(reg.software,'\\HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion', 'CurrentBuildNumber')

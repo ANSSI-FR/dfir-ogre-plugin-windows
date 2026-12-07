@@ -1,15 +1,85 @@
 import logging
 import os
+from collections.abc import Iterator
 from datetime import timezone, tzinfo
 from typing import List, Optional
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from dfir_ogre_common import BatchEntry, Registry, RunReport
+from dfir_ogre_common import BatchEntry, Metadata, Registry, RunConfiguration, RunReport
 
 from dfir_ogre_plugin_windows.common import win_tz_to_iana
 
 
 logger = logging.getLogger(__name__)
+
+_OVERRIDE = "source_timezone_override"
+
+
+def read_source_timezone(hive_path: str) -> str | None:
+    """Read the IANA timezone name from a Windows SYSTEM hive."""
+    registry = Registry.load(hive_path, "\\HKLM\\SYSTEM")
+    zone = get_system_timezone(registry)
+    return zone.key if zone is not None else None
+
+
+def effective_source_timezone(
+    metadata: Metadata,
+    run_config: RunConfiguration,
+    report: RunReport,
+    *,
+    legacy_parameter: str | None = None,
+) -> ZoneInfo | None:
+    params = run_config.params
+    parameter = None
+    if _OVERRIDE in params:
+        parameter = _OVERRIDE
+    elif legacy_parameter and params.get(legacy_parameter):
+        parameter = legacy_parameter
+
+    name = params[parameter] if parameter else metadata.source_timezone
+    if name is None and parameter is None:
+        return None
+    try:
+        if name is not None:
+            return ZoneInfo(name)
+    except (ValueError, ZoneInfoNotFoundError):
+        pass
+    report.add_error(f"Invalid {parameter or 'source_timezone'}: {name!r}")
+    return None
+
+
+def needs_legacy_source_timezone(
+    metadata: Metadata, run_config: RunConfiguration
+) -> bool:
+    params = run_config.params
+    return (
+        params.get("source_timezone_prepared") != "true"
+        and _OVERRIDE not in params
+        and metadata.source_timezone is None
+    )
+
+
+def batch_entry_timezones(
+    entries: List[BatchEntry],
+    system_entries: List[BatchEntry],
+    snapshot: str | None,
+    report: RunReport,
+) -> Iterator[tuple[BatchEntry, tzinfo | None]]:
+    """Use a batch's SYSTEM hives only for legacy direct calls."""
+    fallback = None
+    for entry in entries:
+        zone: tzinfo | None = effective_source_timezone(
+            entry.metadata, entry.run_config, report
+        )
+        if zone is None and needs_legacy_source_timezone(
+            entry.metadata, entry.run_config
+        ):
+            if fallback is None:
+                fallback = resolve_system_timezone_or_utc(
+                    system_entries, snapshot, report
+                )
+            zone = fallback
+        yield entry, zone
 
 
 def entry_snapshot(entry: BatchEntry) -> Optional[str]:
@@ -88,14 +158,20 @@ def get_system_timezone(registry: Registry) -> Optional[ZoneInfo]:
     except (TypeError, ValueError):
         control_set = "ControlSet001"
 
+    return windows_timezone_to_iana(windows_timezone_name(registry, control_set))
+
+
+def windows_timezone_name(registry: Registry, control_set: str) -> str | None:
     timezone_path = f"\\HKLM\\SYSTEM\\{control_set}\\Control\\TimeZoneInformation"
     windows_name = registry_value_data(registry, timezone_path, "TimeZoneKeyName")
     if not windows_name:
         windows_name = registry_value_data(registry, timezone_path, "StandardName")
-    if not isinstance(windows_name, str):
-        return None
+    return windows_name.rstrip("\x00") if isinstance(windows_name, str) else None
 
-    windows_name = windows_name.rstrip("\x00")
+
+def windows_timezone_to_iana(windows_name: str | None) -> ZoneInfo | None:
+    if windows_name is None:
+        return None
     iana_name = win_tz_to_iana.get(windows_name)
     if iana_name is None:
         return None

@@ -4,7 +4,6 @@ import codecs
 import re
 from datetime import datetime, timezone, tzinfo
 from io import TextIOWrapper
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from dateutil.parser import isoparse
 from dfir_ogre_common import (
@@ -20,6 +19,7 @@ from dfir_ogre_common import (
 )
 
 from .common import unambiguous_utc
+from .system_timezone import effective_source_timezone
 
 _TOKEN = re.compile(r'("(?:[^"]|"")*"|[^"\s]\S*)(?:\s+|$)')
 _TIMESTAMP = re.compile(
@@ -181,11 +181,10 @@ def _parse_w3c(
 ) -> RunReport:
     report = RunReport()
     local_timezone = None
-    if not iis and (name := run_config.params.get("firewall_timezone")):
-        try:
-            local_timezone = ZoneInfo(name)
-        except (ValueError, ZoneInfoNotFoundError):
-            report.add_error(f"Invalid Windows Firewall timezone: {name!r}")
+    if not iis:
+        local_timezone = effective_source_timezone(
+            metadata, run_config, report, legacy_parameter="firewall_timezone"
+        )
 
     output = None
     try:
@@ -232,7 +231,9 @@ class IisW3CLog(OgrePlugin):
 class WindowsFirewallLog(OgrePlugin):
     def description(self) -> PluginDescription:
         return PluginDescription(
-            "WindowsFirewallLog", "Parse Windows Firewall text logs"
+            "WindowsFirewallLog",
+            "Parse Windows Firewall text logs",
+            accepts_source_timezone=True,
         )
 
     def parse(

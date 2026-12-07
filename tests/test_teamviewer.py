@@ -10,13 +10,17 @@ from . import CONF_FOLDER
 
 
 class TestTeamViewerLog(TestCase):
-    def parse_log(self, original_name, content, encoding="utf-8-sig"):
+    def parse_log(
+        self, original_name, content, encoding="utf-8-sig", source_timezone=None
+    ):
         with TemporaryDirectory() as temporary:
             folder = Path(temporary)
             source = folder / "extracted.data"
             source.write_bytes(content.encode(encoding))
             metadata = Metadata("test")
             metadata.original_filename = original_name
+            if source_timezone is not None:
+                metadata.source_timezone = source_timezone
             parser = TeamViewerLog()
             self.assertEqual(parser.description().get_command(), "TeamViewerLog")
             report = parser.parse(
@@ -48,6 +52,7 @@ class TestTeamViewerLog(TestCase):
             r"C:\Program Files\TeamViewer\Connections_incoming.txt",
             "\r\n" + line,
             "utf-16",
+            source_timezone="Europe/Paris",
         )
         self.assertEqual(
             [r["event_type"] for r in rows], ["session_start", "session_end"]
@@ -140,3 +145,19 @@ class TestTeamViewerLog(TestCase):
             self.assertNotIn("event_time", row)
             self.assertNotIn("session_id", row)
         self.assertEqual(timeline, [])
+
+    def test_program_log_uses_source_timezone_for_unambiguous_local_times(self):
+        rows, timeline = self.parse_log(
+            r"C:\Program Files\TeamViewer\TeamViewer15_Logfile.log",
+            "2026/10/25 02:30:00.100  5040 G2  Send file example.txt\n"
+            "2026/10/25 03:30:00.200  5040 G2  Send file example.txt\n"
+            "2026/10/32 03:30:00.200  5040 G2  Send file example.txt\n",
+            source_timezone="Europe/Paris",
+        )
+        self.assertEqual(rows[0]["event_time_raw"], "2026/10/25 02:30:00.100")
+        self.assertNotIn("event_time", rows[0])
+        self.assertEqual(rows[1]["event_time"], "2026-10-25T02:30:00.200000+00:00")
+        self.assertNotIn("event_time", rows[2])
+        self.assertEqual(
+            [event["timestamp"] for event in timeline], [rows[1]["event_time"]]
+        )

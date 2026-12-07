@@ -2,7 +2,7 @@
 <plugin parser="TeamViewerLog" file_encoding="UTF_8">
   <mapping data_type="teamviewer_log">
     <name>TeamViewer Logs</name>
-    <description>Shows recorded TeamViewer session boundaries and selected connection and transfer messages from program logs. Connection summaries provide separate UTC events for each recorded timestamp. Program logs retain the local timestamps as written.</description>
+    <description>Shows recorded TeamViewer session boundaries and selected connection and transfer messages from program logs. Connection summaries provide separate UTC events for each recorded timestamp. Program logs retain the local timestamps as written and provide UTC timestamps when the source timezone and local time identify a single instant.</description>
     <short_description>Shows TeamViewer session boundaries and selected connection and file transfer messages.</short_description>
     <category>Logs</category>
     <default_parser value="Ignore" />
@@ -22,7 +22,7 @@
       <field input="peer_id" parser="String" description="TeamViewer ID of the remote client" />
       <field input="session_id" parser="String" description="Session identifier from the connection summary" />
       <field input="connection_type" parser="String" description="Mode of the TeamViewer connection" />
-      <field input="event_time" parser="DateTime" qualifier="TIMESTAMP" description="UTC timestamp of the session boundary" />
+      <field input="event_time" parser="DateTime" qualifier="TIMESTAMP" description="UTC timestamp of the recorded event" />
       <field input="event_time_raw" parser="String" description="Timestamp as written in the source line" />
       <field input="file_path" parser="String" qualifier="FILE_PATH" description="Local source or destination path from the transfer message" />
       <field input="line_number" parser="Int" description="One-based physical line number" />

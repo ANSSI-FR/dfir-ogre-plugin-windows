@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from io import TextIOWrapper
 from itertools import chain
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+from zoneinfo import ZoneInfo
 
 from dfir_ogre_common import (
     Metadata,
@@ -22,6 +22,7 @@ from dfir_ogre_common import (
 )
 
 from .common import unambiguous_utc, value
+from .system_timezone import effective_source_timezone
 
 _HEADER = re.compile(r"^>>>\s+\[(.+)\]$")
 _DEVICE_OPERATION = re.compile(
@@ -106,9 +107,10 @@ def _record(fields: dict, tz: ZoneInfo | None) -> Record:
     for name, data in fields.items():
         if data is not None:
             record.add(name, value(data))
-    for key in ("start_time", "end_time"):
-        if date := unambiguous_utc(_section_time(fields.get(f"{key}_raw")), tz):
-            record.add(key, value(date))
+    if tz is not None:
+        for key in ("start_time", "end_time"):
+            if date := unambiguous_utc(_section_time(fields.get(f"{key}_raw")), tz):
+                record.add(key, value(date))
     return record
 
 
@@ -362,7 +364,9 @@ def iter_device_installs(path: str) -> Iterator[DeviceInstall]:
 class SetupApiLog(OgrePlugin):
     def description(self) -> PluginDescription:
         return PluginDescription(
-            "SetupApiLog", "Read Windows SetupAPI installation logs"
+            "SetupApiLog",
+            "Read Windows SetupAPI installation logs",
+            accepts_source_timezone=True,
         )
 
     def parse(
@@ -374,13 +378,9 @@ class SetupApiLog(OgrePlugin):
     ) -> RunReport:
         plugin_config = PluginConfiguration.load(plugin_file)
         report = RunReport()
-        tz = None
-        tz_name = run_config.params.get("setupapi_timezone")
-        if tz_name:
-            try:
-                tz = ZoneInfo(tz_name)
-            except (ValueError, ZoneInfoNotFoundError):
-                report.add_error(f"Invalid SetupAPI timezone: {tz_name!r}")
+        tz = effective_source_timezone(
+            metadata, run_config, report, legacy_parameter="setupapi_timezone"
+        )
 
         with Output(run_config, plugin_config, metadata) as output:
             try:

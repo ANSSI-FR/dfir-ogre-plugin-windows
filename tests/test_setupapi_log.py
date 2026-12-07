@@ -18,6 +18,7 @@ class TestSetupApiLog(TestCase):
         payload,
         params=None,
         original_filename=r"C:\Windows\INF\setupapi.dev.20240102.log",
+        source_timezone=None,
     ):
         with TemporaryDirectory() as temporary:
             folder = Path(temporary)
@@ -25,6 +26,8 @@ class TestSetupApiLog(TestCase):
             source.write_bytes(payload)
             metadata = Metadata("test")
             metadata.original_filename = original_filename
+            if source_timezone is not None:
+                metadata.source_timezone = source_timezone
             parser = SetupApiLog()
             self.assertEqual(parser.description().get_command(), "SetupApiLog")
             report = parser.parse(
@@ -51,6 +54,26 @@ class TestSetupApiLog(TestCase):
                     folder / "timeline.setupapi_installation.jsonl",
                 )
             )
+
+    def test_setupapi_uses_source_timezone_and_allows_explicit_override(self):
+        payload = _FIXTURE.read_bytes()
+        for params, timestamp in (
+            (None, "2024-01-02T11:00:00.001000+00:00"),
+            (
+                {
+                    "setupapi_timezone": "America/New_York",
+                    "source_timezone_override": "Etc/GMT-2",
+                },
+                "2024-01-02T10:00:00.001000+00:00",
+            ),
+        ):
+            with self.subTest(params=params):
+                (record, _), timeline = self.parse_log(
+                    payload, params, source_timezone="Europe/Paris"
+                )
+                self.assertEqual(record["start_time_raw"], "2024/01/02 12:00:00.001")
+                self.assertEqual(record["start_time"], timestamp)
+                self.assertIn(timestamp, [event["timestamp"] for event in timeline])
 
     def test_historical_sections_keep_local_times_and_report_explicit_outcomes(self):
         source = (

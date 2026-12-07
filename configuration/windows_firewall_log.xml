@@ -2,7 +2,7 @@
 <plugin parser="WindowsFirewallLog" file_encoding="UTF_8">
   <mapping data_type="windows_firewall_event">
     <name>Windows Firewall Text Logs</name>
-    <description>Each row represents one Windows Firewall text log event. Local timestamps are preserved as written. Timeline entries use UTC when the source provides it or when firewall_timezone specifies an unambiguous IANA time zone.</description>
+    <description>Each row represents one Windows Firewall text log event. Local timestamps are preserved as written. Timeline entries use the recorded UTC time or offset when available. Unambiguous local times are converted to UTC when the source timezone is known, including when source_timezone_override supplies an IANA timezone.</description>
     <short_description>Shows Windows Firewall actions, protocols, endpoints, and timestamps.</short_description>
     <category>Logs</category>
     <default_parser value="Ignore" />

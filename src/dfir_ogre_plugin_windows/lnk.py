@@ -1,7 +1,7 @@
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
-from datetime import datetime, timezone, tzinfo
+from datetime import datetime, tzinfo
 from typing import Any, Dict, List, Optional
 
 from dfir_ogre_common import (
@@ -21,10 +21,12 @@ from dfir_ogre_common import (
 )
 from jumplist_parser import parse_jumplist
 
+from dfir_ogre_plugin_windows.common import unambiguous_utc
 from dfir_ogre_plugin_windows.system_timezone import (
+    batch_entry_timezones,
+    effective_source_timezone,
     entry_snapshot,
     is_system_hive,
-    resolve_system_timezone_or_utc,
 )
 
 logger = logging.getLogger(__name__)
@@ -38,7 +40,9 @@ class LnkBatch:
 
 class Lnk(OgrePlugin):
     def description(self) -> PluginDescription:
-        return PluginDescription("Lnk", "Windows Lnk parser")
+        return PluginDescription(
+            "Lnk", "Windows Lnk parser", accepts_source_timezone=True
+        )
 
     def parse(
         self,
@@ -69,11 +73,11 @@ class Lnk(OgrePlugin):
             report.add_error(f"{e}")
             return report
 
-        fat_timestamp_count = normalize_lnk_fat_timestamps(jumplist, None)
-        if fat_timestamp_count:
+        zone = effective_source_timezone(metadata, run_config, report)
+        fat_timestamp_count = normalize_lnk_fat_timestamps(jumplist, zone)
+        if fat_timestamp_count and zone is None:
             report.add_error(
-                "Unable to normalize LNK target DOS/FAT timestamps without a "
-                "matching SYSTEM hive; use the LnkBatched plugin"
+                "Unable to normalize LNK target DOS/FAT timestamps without a source timezone"
             )
 
         # Open the output
@@ -125,6 +129,7 @@ class LnkBatched(OgreBatchedPlugin):
             "LnkBatched",
             "Windows Lnk Batch parser",
             accepts_recovered_registry=True,
+            accepts_source_timezone=True,
         )
 
     def parse(
@@ -149,13 +154,9 @@ class LnkBatched(OgreBatchedPlugin):
 
         processed = 0
         for snapshot, batch in batches.items():
-            if not batch.lnk_entries:
-                continue
-
-            timezone_info = resolve_system_timezone_or_utc(
-                batch.system_entries, snapshot, report
-            )
-            for batch_entry in batch.lnk_entries:
+            for batch_entry, timezone_info in batch_entry_timezones(
+                batch.lnk_entries, batch.system_entries, snapshot, report
+            ):
                 processed += 1
                 if processed % 1000 == 0:
                     logger.info(f"{processed} Lnk processed")
@@ -175,7 +176,7 @@ class LnkBatched(OgreBatchedPlugin):
         batch_entry: BatchEntry,
         plugin_config: PluginConfiguration,
         parser_tree: FieldParserTree,
-        timezone_info: tzinfo,
+        timezone_info: tzinfo | None,
         report: RunReport,
     ) -> None:
         metadata = batch_entry.metadata
@@ -277,12 +278,8 @@ def lnk_fat_datetime_to_utc(
 
     # LnkParse3 labels this DOS/FAT local wall time as UTC. Discard that
     # incorrect label before applying the source machine's timezone.
-    local_wall_time = parsed.replace(tzinfo=None, fold=0)
-    return (
-        local_wall_time.replace(tzinfo=timezone_info)
-        .astimezone(timezone.utc)
-        .isoformat()
-    )
+    utc = unambiguous_utc(parsed.replace(tzinfo=None), timezone_info)
+    return utc.isoformat() if utc is not None else None
 
 
 def parse_object(

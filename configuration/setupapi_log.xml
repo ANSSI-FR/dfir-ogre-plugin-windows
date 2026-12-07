@@ -2,7 +2,7 @@
 <plugin parser="SetupApiLog" file_encoding="UTF_8">
   <mapping data_type="setupapi_installation">
     <name>SetupAPI Installation</name>
-    <description>Each row represents a top-level section of a modern SetupAPI device log or legacy setupapi.log, including failed and unfinished operations. Set setupapi_timezone to the verified IANA timezone of the source to convert unambiguous local dates to UTC. Legacy completion times recorded without a date remain raw.</description>
+    <description>Each row represents a top-level section of a modern SetupAPI device log or legacy setupapi.log, including failed and unfinished operations. Unambiguous local dates are converted to UTC when the source timezone is known. The source_timezone_override parameter can supply the IANA timezone. Legacy completion times recorded without a date remain raw.</description>
     <short_description>Shows device and driver installation activity recorded by SetupAPI.</short_description>
     <category>Logs</category>
     <default_parser value="Ignore" />

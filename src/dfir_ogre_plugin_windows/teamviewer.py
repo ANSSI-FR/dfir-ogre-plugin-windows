@@ -3,7 +3,7 @@
 import codecs
 import re
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import datetime, timezone, tzinfo
 from io import TextIOWrapper
 from pathlib import PureWindowsPath
 
@@ -18,6 +18,9 @@ from dfir_ogre_common import (
     RunReport,
     Value,
 )
+
+from .common import unambiguous_utc
+from .system_timezone import effective_source_timezone
 
 # The connection summaries contain UTC times. The program logs use local time.
 # https://community.teamviewer.com/English/discussion/5523/~/English/categories/community-blog-en
@@ -127,14 +130,12 @@ def _summary_events(line: str, direction: str | None) -> Iterator[Record]:
         yield record
 
 
-def _program_event(line: str) -> Record | None:
+def _program_event(line: str, source_timezone: tzinfo | None) -> Record | None:
     match = _PROGRAM_LINE.fullmatch(line)
     if match is None:
         return None
     details = match["details"]
     record = Record()
-    # Program log lines use the host's local time. A process startup offset
-    # does not establish the offset at other lines in a potentially rotated log.
     record.add("event_time_raw", Value.String(match["event_time_raw"]))
     if connection := _CLIENT_CONNECTION.fullmatch(details):
         record.add("event_type", Value.String("connection"))
@@ -156,11 +157,21 @@ def _program_event(line: str) -> Record | None:
         record.add("file_path", Value.String(path))
     else:
         return None
+    if source_timezone is not None:
+        try:
+            local = datetime.fromisoformat(match["event_time_raw"].replace("/", "-"))
+        except ValueError:
+            pass
+        else:
+            if timestamp := unambiguous_utc(local, source_timezone):
+                record.add("event_time", Value.Date(timestamp))
     return record
 
 
-def _line_events(line: str, direction: str | None) -> Iterator[Record]:
-    if record := _program_event(line):
+def _line_events(
+    line: str, direction: str | None, source_timezone: tzinfo | None
+) -> Iterator[Record]:
+    if record := _program_event(line, source_timezone):
         yield record
     else:
         yield from _summary_events(line, direction)
@@ -169,7 +180,9 @@ def _line_events(line: str, direction: str | None) -> Iterator[Record]:
 class TeamViewerLog(OgrePlugin):
     def description(self) -> PluginDescription:
         return PluginDescription(
-            "TeamViewerLog", "Read TeamViewer connections and program logs"
+            "TeamViewerLog",
+            "Read TeamViewer connections and program logs",
+            accepts_source_timezone=True,
         )
 
     def parse(
@@ -181,6 +194,7 @@ class TeamViewerLog(OgrePlugin):
     ) -> RunReport:
         plugin_config = PluginConfiguration.load(plugin_file)
         report = RunReport()
+        source_timezone = effective_source_timezone(metadata, run_config, report)
         name = PureWindowsPath(metadata.original_filename or input_file).name.lower()
         direction = _DIRECTIONS.get(name)
         with Output(run_config, plugin_config, metadata) as output:
@@ -195,7 +209,9 @@ class TeamViewerLog(OgrePlugin):
                     ) as log:
                         for line_number, line in enumerate(log, 1):
                             raw_line = line.removesuffix("\n")
-                            for record in _line_events(raw_line.strip(), direction):
+                            for record in _line_events(
+                                raw_line.strip(), direction, source_timezone
+                            ):
                                 record.add("line_number", Value.Int(line_number))
                                 record.add("raw_line", Value.String(raw_line))
                                 output.write(record)

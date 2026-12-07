@@ -1,5 +1,7 @@
 import json
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from dfir_ogre_common import BatchEntry, Metadata, OutputConfiguration, RunConfiguration
@@ -68,9 +70,40 @@ class TestRegSystemInfo(TestCase):
                 self.assertEqual(jsoned["os_version"], "10.0")
                 self.assertEqual(jsoned["build_number"], "18362")
                 self.assertEqual(jsoned["install_date"], "2019-07-18T15:33:26.000000+00:00")
+                self.assertEqual(jsoned["install_date_local"], "2019-07-18 17:33:26+02:00")
                 self.assertEqual(jsoned["architecture"], "AMD64")
                 self.assertEqual(len(jsoned["interfaces"]), 13)
 
 
                 i += 1
             self.assertEqual(i, expected_lines)
+
+    def test_timezone_context_controls_only_local_install_date(self):
+        plugin_file = os.path.join(CONF_FOLDER, "reg_system_info.xml")
+        for override, expected_local in (
+            (None, None),
+            ("Asia/Tokyo", "2019-07-19 00:33:26+09:00"),
+        ):
+            with self.subTest(override=override), TemporaryDirectory() as output_dir:
+                params = {"source_timezone_prepared": "true"}
+                if override is not None:
+                    params["source_timezone_override"] = override
+                run_config = RunConfiguration(
+                    [OutputConfiguration("system", output_dir, with_timeline=False)],
+                    params=params,
+                )
+                metadata = Metadata("test")
+                entries = [
+                    BatchEntry(os.path.join(DATA_FOLDER, "hive", hive), run_config, metadata)
+                    for hive in ("SYSTEM_W10", "SOFTWARE_W10")
+                ]
+
+                report = RegSystemInfo().parse(entries, plugin_file)
+
+                self.assertIsNone(report.last_error)
+                path = Path(output_dir) / "system.reg_systeminfo.jsonl"
+                row = json.loads(path.read_text(encoding="utf-8"))
+                self.assertEqual(row["install_date"], "2019-07-18T15:33:26.000000+00:00")
+                self.assertEqual(row.get("install_date_local"), expected_local)
+                self.assertEqual(row["timezone_windows"], "Romance Standard Time")
+                self.assertEqual(row["timezone_iana"], "Europe/Paris")
