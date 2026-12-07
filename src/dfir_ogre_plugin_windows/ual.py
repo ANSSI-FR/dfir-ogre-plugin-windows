@@ -15,12 +15,11 @@ from dfir_ogre_common import (
     Output,
     PluginConfiguration,
     PluginDescription,
-    Record,
     RunReport,
     Value,
 )
 
-from .common import filetime_to_utc, value
+from .common import filetime_to_utc, record_from_fields
 from .windows_store import group_windows_stores, store_entry_basename
 
 _DATA_TYPE = "ual_daily_access"
@@ -175,10 +174,7 @@ def _read_clients(
                     access_count = row.get_value_data_as_integer(column)
                     if access_count is None or access_count <= 0:
                         continue
-                    record = Record()
-                    for field, data in fields.items():
-                        if data is not None:
-                            record.add(field, value(data))
+                    record = record_from_fields(fields)
                     record.add("day_of_year", Value.Int(day))
                     record.add("access_count", Value.Int(access_count))
                     if year_start is not None and (

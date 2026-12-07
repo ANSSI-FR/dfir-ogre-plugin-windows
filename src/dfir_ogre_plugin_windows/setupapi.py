@@ -21,7 +21,7 @@ from dfir_ogre_common import (
     RunReport,
 )
 
-from .common import unambiguous_utc, value
+from .common import record_from_fields, unambiguous_utc, value
 from .system_timezone import effective_source_timezone
 
 _HEADER = re.compile(r"^>>>\s+\[(.+)\]$")
@@ -103,10 +103,7 @@ def _inf_file(text: str) -> str | None:
 
 
 def _record(fields: dict, tz: ZoneInfo | None) -> Record:
-    record = Record()
-    for name, data in fields.items():
-        if data is not None:
-            record.add(name, value(data))
+    record = record_from_fields(fields)
     if tz is not None:
         for key in ("start_time", "end_time"):
             if date := unambiguous_utc(_section_time(fields.get(f"{key}_raw")), tz):

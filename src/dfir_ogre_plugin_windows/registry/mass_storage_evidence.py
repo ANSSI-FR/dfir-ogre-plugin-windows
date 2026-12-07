@@ -20,7 +20,7 @@ from dfir_ogre_common import (
     RunReport,
 )
 
-from ..common import unambiguous_utc, value
+from ..common import record_from_fields, unambiguous_utc
 from ..setupapi import iter_device_installs
 from ..system_timezone import effective_source_timezone
 from ..windows_store import (
@@ -306,7 +306,7 @@ def mount_point_records(
                 else None,
                 "volume_link_ambiguous": len(candidates) > 1,
             }
-            yield build_record(fields)
+            yield record_from_fields(fields)
 
 
 def readyboost_records(path: str) -> Iterator[Record]:
@@ -336,7 +336,7 @@ def readyboost_records(path: str) -> Iterator[Record]:
                 if isinstance(attributes, bytes) and len(attributes) >= 12
                 else None,
             }
-            yield build_record(fields)
+            yield record_from_fields(fields)
 
 
 def setupapi_records(
@@ -373,12 +373,4 @@ def setupapi_records(
             "exit_status": section.exit_status,
             "section_complete": section.exit_status is not None,
         }
-        yield build_record(fields)
-
-
-def build_record(fields: dict) -> Record:
-    record = Record()
-    for name, data in fields.items():
-        if data is not None:
-            record.add(name, value(data))
-    return record
+        yield record_from_fields(fields)
