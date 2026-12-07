@@ -5,7 +5,7 @@ from unittest import TestCase
 
 import lz4.block
 
-from dfir_ogre_plugin_windows.firefox_session import iter_firefox_tabs
+from dfir_ogre_plugin_windows.browsers.sessions.firefox import iter_firefox_tabs
 
 
 def moz_lz4(state):

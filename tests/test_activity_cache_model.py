@@ -2,7 +2,7 @@ import sqlite3
 from datetime import datetime, timezone
 from unittest import TestCase
 
-from dfir_ogre_plugin_windows.activity_cache_model import (
+from dfir_ogre_plugin_windows.activity_cache.model import (
     ActivityValue,
     NormalizedActivity,
     UnsupportedActivityCacheSchema,

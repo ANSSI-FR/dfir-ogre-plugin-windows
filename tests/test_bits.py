@@ -67,7 +67,7 @@ def _file_blob(transferred=50, total=100):
 
 class TestBitsRecords(TestCase):
     def test_reads_ese_job_file_reference_and_dates_after_an_error_record(self):
-        from dfir_ogre_plugin_windows.bits_ese_blobs import decode_ese_job
+        from dfir_ogre_plugin_windows.bits.ese_blobs import decode_ese_job
 
         job, references = decode_ese_job(_job_blob(), _JOB_ID)
         self.assertEqual(references, [_FILE_ID])
@@ -88,7 +88,7 @@ class TestBitsRecords(TestCase):
         )
 
     def test_preserves_unsigned_file_sizes_and_unknown_total(self):
-        from dfir_ogre_plugin_windows.bits_ese_blobs import decode_ese_file
+        from dfir_ogre_plugin_windows.bits.ese_blobs import decode_ese_file
 
         file = decode_ese_file(_file_blob(5, 2**64 - 1), _FILE_ID)
         self.assertEqual(file.file_id, _FILE_ID)
@@ -102,7 +102,7 @@ class TestBitsRecords(TestCase):
         )
 
     def test_rejects_mismatched_guids_and_truncated_lengths(self):
-        from dfir_ogre_plugin_windows.bits_ese_blobs import (
+        from dfir_ogre_plugin_windows.bits.ese_blobs import (
             decode_ese_file,
             decode_ese_job,
         )

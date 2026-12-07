@@ -9,7 +9,7 @@ from zipfile import ZipFile
 
 import pyesedb
 
-from dfir_ogre_plugin_windows import bits_ese
+from dfir_ogre_plugin_windows.bits import ese
 
 from .test_bits import _FILE_ID, _JOB_ID, _file_blob, _job_blob
 
@@ -28,10 +28,10 @@ class TestBitsEse(TestCase):
         original_hash = sha256(database.read_bytes()).digest()
         errors = []
 
-        state = bits_ese.read_ese_state(path)
+        state = ese.read_ese_state(path)
 
         self.assertEqual(state, "dirty_shutdown")
-        self.assertEqual(list(bits_ese.iter_ese_jobs(path, state, errors.append)), [])
+        self.assertEqual(list(ese.iter_ese_jobs(path, state, errors.append)), [])
         self.assertEqual(errors, [])
         self.assertEqual(sha256(database.read_bytes()).digest(), original_hash)
 
@@ -41,21 +41,21 @@ class TestBitsEse(TestCase):
         path = str(database)
         errors = []
 
-        state = bits_ese.read_ese_state(path)
+        state = ese.read_ese_state(path)
 
         self.assertEqual(state, "dirty_shutdown")
-        self.assertEqual(list(bits_ese.iter_ese_jobs(path, state, errors.append)), [])
+        self.assertEqual(list(ese.iter_ese_jobs(path, state, errors.append)), [])
         self.assertTrue(any("recovery_required" in error for error in errors))
 
     def test_clean_state_and_truncated_header(self):
         database = self._dirty_database()
         data = database.read_bytes()[:52]
         database.write_bytes(data + b"\x03\x00\x00\x00")
-        self.assertEqual(bits_ese.read_ese_state(str(database)), "clean_shutdown")
+        self.assertEqual(ese.read_ese_state(str(database)), "clean_shutdown")
 
         database.write_bytes(data)
         with self.assertRaisesRegex(ValueError, "[Tt]runcated.*header"):
-            bits_ese.read_ese_state(str(database))
+            ese.read_ese_state(str(database))
 
     def test_ese_links_only_the_file_named_in_the_job(self):
         other_file_id = "b75b73b6-d174-4f66-9726-47e0d51c8791"
@@ -65,7 +65,7 @@ class TestBitsEse(TestCase):
                 errors = []
                 orphans = []
                 with patch.object(pyesedb, "file", return_value=database):
-                    (job,) = bits_ese.iter_ese_jobs(
+                    (job,) = ese.iter_ese_jobs(
                         "qmgr.db",
                         "dirty_shutdown",
                         errors.append,

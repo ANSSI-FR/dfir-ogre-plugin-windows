@@ -5,7 +5,7 @@ from unittest.mock import Mock
 
 from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
 from dfir_ogre_plugin_windows import IeWebCache
-from dfir_ogre_plugin_windows.ie_webcache import parse_response_properties
+from dfir_ogre_plugin_windows.browsers.ie_webcache import parse_response_properties
 
 from . import BASE_TEMP_FOLDER, CONF_FOLDER
 

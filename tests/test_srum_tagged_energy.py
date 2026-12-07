@@ -20,7 +20,7 @@ from dfir_ogre_common import (
     RunConfiguration,
 )
 
-from dfir_ogre_plugin_windows import srum
+from dfir_ogre_plugin_windows.srum import plugin as srum
 
 
 def logical_table(names, types, values):

@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 from uuid import UUID
 
-from dfir_ogre_plugin_windows.bits_legacy import iter_legacy_jobs
+from dfir_ogre_plugin_windows.bits.legacy import iter_legacy_jobs
 
 
 _FILE = UUID("c82bf713-9940-4a12-9f1a-3aaebd894eea").bytes_le

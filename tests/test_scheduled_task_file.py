@@ -5,7 +5,7 @@ from unittest import TestCase
 
 from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
 
-from dfir_ogre_plugin_windows.scheduled_task_file import ScheduledTaskFile
+from dfir_ogre_plugin_windows import ScheduledTaskFile
 
 from . import CONF_FOLDER
 

@@ -9,7 +9,7 @@ from unittest import TestCase
 from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
 
 from dfir_ogre_plugin_windows import ChromeSession
-from dfir_ogre_plugin_windows.chromium_session import iter_chromium_tabs
+from dfir_ogre_plugin_windows.browsers.sessions.chromium import iter_chromium_tabs
 
 from . import CONF_FOLDER
 

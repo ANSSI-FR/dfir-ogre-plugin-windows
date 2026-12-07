@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
-from dfir_ogre_plugin_windows.defender_mplog import DefenderMPLog
+from dfir_ogre_plugin_windows import DefenderMPLog
 
 from . import CONF_FOLDER
 

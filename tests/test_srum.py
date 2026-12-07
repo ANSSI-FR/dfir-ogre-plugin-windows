@@ -26,12 +26,12 @@ from dfir_ogre_common import (
 )
 
 from dfir_ogre_plugin_windows import Srum
-from dfir_ogre_plugin_windows.srum import (
+from dfir_ogre_plugin_windows.srum import parse_srum
+from dfir_ogre_plugin_windows.srum.plugin import (
     _load_index,
     _parse_table,
     _read_value,
     _sid,
-    parse_srum,
 )
 
 from . import BASE_TEMP_FOLDER, CONF_FOLDER
@@ -159,7 +159,7 @@ assert sum(f.num_lines for o in report.output_reports for f in o.file_reports) =
             self.assertEqual(report.output_reports, [])
 
     def test_finalization_errors_are_reported(self):
-        from dfir_ogre_plugin_windows import srum
+        from dfir_ogre_plugin_windows.srum import plugin as srum
 
         original = srum.Output
         original_parse_table = srum._parse_table
@@ -235,7 +235,7 @@ assert sum(f.num_lines for o in report.output_reports for f in o.file_reports) =
             self.assertIsInstance(row["in_focus_s"], int)
 
     def test_record_error_retains_finalized_partial_output_and_other_tables(self):
-        from dfir_ogre_plugin_windows import srum
+        from dfir_ogre_plugin_windows.srum import plugin as srum
 
         original = srum._read_value
         calls = 0
@@ -348,12 +348,12 @@ class SrumValueTest(TestCase):
             json.loads(record.to_string())
         )
         with patch(
-            "dfir_ogre_plugin_windows.srum._read_value", return_value=Value.Null()
+            "dfir_ogre_plugin_windows.srum.plugin._read_value", return_value=Value.Null()
         ):
             _parse_table(table, output, mapping, {})
         self.assertEqual(rows, [{"alias": None}])
         with patch(
-            "dfir_ogre_plugin_windows.srum._read_value", return_value=Value.Int(1)
+            "dfir_ogre_plugin_windows.srum.plugin._read_value", return_value=Value.Int(1)
         ):
             with self.assertRaises(Exception):
                 _parse_table(table, output, mapping, {})

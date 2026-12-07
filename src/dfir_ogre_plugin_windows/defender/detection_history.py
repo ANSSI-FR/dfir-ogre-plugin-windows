@@ -17,7 +17,7 @@ from dfir_ogre_common import (
     Value,
 )
 
-from .common import filetime_to_utc
+from ..common import filetime_to_utc
 
 _VALUE_HEADER = Struct("<II")
 _UINT32 = 0x06

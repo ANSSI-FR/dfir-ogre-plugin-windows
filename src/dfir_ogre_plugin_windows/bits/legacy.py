@@ -6,8 +6,8 @@ import struct
 from collections.abc import Callable, Iterator
 from uuid import UUID
 
-from .bits_model import BitsJob
-from .bits_records import (
+from .model import BitsJob
+from .records import (
     TRANSFER_MARKER,
     QueueRecord,
     decode_file_fields,

@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
-from dfir_ogre_plugin_windows.scheduled_task_job import parse_legacy_task
+from dfir_ogre_plugin_windows.scheduled_tasks.job import parse_legacy_task
 
 from . import CONF_FOLDER
 
@@ -50,7 +50,7 @@ class TestScheduledTaskJob(TestCase):
                 self._assert_job_output(original_filename)
 
     def _assert_job_output(self, original_filename):
-        from dfir_ogre_plugin_windows.scheduled_task_file import ScheduledTaskFile
+        from dfir_ogre_plugin_windows import ScheduledTaskFile
 
         with TemporaryDirectory() as temporary:
             folder = Path(temporary)

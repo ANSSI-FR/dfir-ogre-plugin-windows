@@ -44,7 +44,7 @@ def run_worker(database, configuration):
     sys.path.insert(0, str(ROOT / "src"))
     import dfir_ogre_common as common
     import pyesedb
-    from dfir_ogre_plugin_windows import srum
+    from dfir_ogre_plugin_windows.srum import plugin as srum
 
     plugin_config = common.PluginConfiguration.load(str(configuration))
     with TemporaryDirectory(prefix="srum-benchmark-") as folder:

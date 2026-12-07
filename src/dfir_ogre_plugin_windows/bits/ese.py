@@ -5,8 +5,8 @@ from uuid import UUID
 
 import pyesedb
 
-from .bits_ese_blobs import decode_ese_file, decode_ese_job
-from .bits_model import BitsFile, BitsJob
+from .ese_blobs import decode_ese_file, decode_ese_job
+from .model import BitsFile, BitsJob
 
 
 ESE_SIGNATURE = b"\xef\xcd\xab\x89"

@@ -10,8 +10,8 @@ from unittest.mock import Mock, patch
 
 import pyesedb
 
-from dfir_ogre_plugin_windows.windows_search_ese import iter_ese_search
-from dfir_ogre_plugin_windows.windows_search_sqlite import iter_sqlite_search
+from dfir_ogre_plugin_windows.windows_search.ese import iter_ese_search
+from dfir_ogre_plugin_windows.windows_search.sqlite import iter_sqlite_search
 
 _PROPERTIES = {
     "System.ItemPathDisplay": ("path", "text"),

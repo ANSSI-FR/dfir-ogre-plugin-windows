@@ -2,8 +2,8 @@
 
 from uuid import UUID
 
-from .bits_model import BitsFile, BitsJob
-from .bits_records import (
+from .model import BitsFile, BitsJob
+from .records import (
     TRANSFER_MARKER,
     QueueRecord,
     decode_file_fields,

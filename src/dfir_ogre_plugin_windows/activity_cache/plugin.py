@@ -14,7 +14,7 @@ from dfir_ogre_common import (
     RunReport,
 )
 
-from dfir_ogre_plugin_windows.activity_cache_model import (
+from .model import (
     ActivityCacheError,
     parse_activity_cache,
 )

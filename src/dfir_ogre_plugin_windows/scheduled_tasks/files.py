@@ -16,7 +16,7 @@ from dfir_ogre_common import (
 )
 
 from dfir_ogre_plugin_windows.common import value
-from dfir_ogre_plugin_windows.scheduled_task_job import (
+from .job import (
     has_legacy_task_header,
     parse_legacy_task,
 )

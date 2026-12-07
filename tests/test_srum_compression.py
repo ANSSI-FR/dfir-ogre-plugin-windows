@@ -2,7 +2,7 @@
 
 from unittest import TestCase
 
-from dfir_ogre_plugin_windows._srum_compression import decompress_binary
+from dfir_ogre_plugin_windows.srum._compression import decompress_binary
 
 
 def literal_stream(data):

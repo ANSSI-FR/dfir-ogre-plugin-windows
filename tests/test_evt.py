@@ -7,7 +7,7 @@ import pyevt
 
 from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
 from dfir_ogre_plugin_windows import WinEvt
-from dfir_ogre_plugin_windows.evt import _get_event_data
+from dfir_ogre_plugin_windows.event_logs.evt import _get_event_data
 
 # The test suite defines a couple of handy constants that point to temporary
 # directories and the location of the configuration files.

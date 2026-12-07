@@ -10,7 +10,7 @@ from unittest import TestCase
 
 from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
 from dfir_ogre_plugin_windows import ActivityCache
-from dfir_ogre_plugin_windows.activity_cache_model import (
+from dfir_ogre_plugin_windows.activity_cache.model import (
     ACTIVITY_COLUMNS,
     ACTIVITY_OPERATION_COLUMNS,
 )

@@ -6,7 +6,7 @@ from unittest import TestCase
 from uuid import UUID
 
 from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
-from dfir_ogre_plugin_windows.defender_detection_history import DefenderDetectionHistory
+from dfir_ogre_plugin_windows import DefenderDetectionHistory
 
 from . import CONF_FOLDER
 

@@ -15,10 +15,10 @@ from dfir_ogre_common import (
     Value,
 )
 
-from .common import filetime_to_utc
-from .windows_search_ese import iter_ese_search
-from .windows_search_sqlite import iter_sqlite_search
-from .windows_store import store_entry_basename
+from ..common import filetime_to_utc
+from .ese import iter_ese_search
+from .sqlite import iter_sqlite_search
+from ..windows_store import store_entry_basename
 
 _PROPERTIES = {
     "System.ItemPathDisplay": ("item_path", "text"),

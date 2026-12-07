@@ -15,10 +15,10 @@ from dfir_ogre_common import (
     Value,
 )
 
-from .bits_ese import ESE_SIGNATURE, iter_ese_jobs, read_ese_state
-from .bits_legacy import iter_legacy_jobs
-from .bits_model import BitsFile
-from .common import value
+from .ese import ESE_SIGNATURE, iter_ese_jobs, read_ese_state
+from .legacy import iter_legacy_jobs
+from .model import BitsFile
+from ..common import value
 
 logger = logging.getLogger(__name__)
 

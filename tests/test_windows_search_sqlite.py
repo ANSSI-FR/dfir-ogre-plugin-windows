@@ -4,7 +4,7 @@ from contextlib import closing
 from pathlib import Path
 from unittest import TestCase
 
-from dfir_ogre_plugin_windows.windows_search_sqlite import iter_sqlite_search
+from dfir_ogre_plugin_windows.windows_search.sqlite import iter_sqlite_search
 
 
 _METADATA = "SystemIndex_1_PropertyStore_Metadata"

@@ -9,7 +9,7 @@ from enum import IntEnum
 from ntpath import basename
 from typing import BinaryIO
 
-from .browser_session_model import BrowserTab, Navigation
+from .model import BrowserTab, Navigation
 
 
 _WINDOWS_EPOCH = datetime(1601, 1, 1, tzinfo=timezone.utc)

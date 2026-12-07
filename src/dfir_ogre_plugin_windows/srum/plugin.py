@@ -24,7 +24,7 @@ from dfir_ogre_common import (
     Value,
 )
 
-from ._srum_compression import decompress_binary
+from ._compression import decompress_binary
 
 
 # Keep provider order and names compatible with the original Rust parser.

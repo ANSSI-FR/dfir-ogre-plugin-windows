@@ -8,7 +8,7 @@ from typing import Any, BinaryIO
 
 import lz4.block
 
-from .browser_session_model import BrowserTab, Navigation
+from .model import BrowserTab, Navigation
 
 
 _MOZLZ4_HEADER = struct.Struct("<8sI")

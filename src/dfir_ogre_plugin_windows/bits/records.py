@@ -4,8 +4,8 @@ import struct
 from datetime import datetime
 from uuid import UUID
 
-from .bits_model import BitsFile, BitsJob
-from .common import filetime_to_utc
+from .model import BitsFile, BitsJob
+from ..common import filetime_to_utc
 
 TRANSFER_MARKER = UUID("7756da36-516f-435a-acac-44a248fff34d").bytes_le
 _DIRECTION = {0: "download", 1: "upload", 2: "upload_reply"}

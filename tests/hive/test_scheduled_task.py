@@ -15,8 +15,8 @@ from dfir_ogre_common import (
 )
 
 from dfir_ogre_plugin_windows import RegScheduledTask
-from dfir_ogre_plugin_windows.registry import scheduled_task
-from dfir_ogre_plugin_windows.registry.scheduled_task import decode_task_action
+from dfir_ogre_plugin_windows.scheduled_tasks import task_cache
+from dfir_ogre_plugin_windows.scheduled_tasks.task_cache import decode_task_action
 
 from . import CONF_FOLDER, DATA_FOLDER, TEMP_FOLDER
 
@@ -124,10 +124,10 @@ class TestScheduledTask(TestCase):
 
     def scheduled_helper(self, name: str):
         self.assertTrue(
-            hasattr(scheduled_task, name),
+            hasattr(task_cache, name),
             f"Scheduled Task helper {name} is not implemented",
         )
-        return getattr(scheduled_task, name)
+        return getattr(task_cache, name)
 
     def test_groups_software_and_system_hives_by_vss(self):
         run_config = RunConfiguration(

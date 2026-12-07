@@ -15,10 +15,10 @@ from dfir_ogre_common import (
     RunReport,
 )
 
-from .browser_session_model import BrowserTab
-from .chromium_session import iter_chromium_tabs
-from .common import value
-from .firefox_session import iter_firefox_tabs
+from .model import BrowserTab
+from .chromium import iter_chromium_tabs
+from dfir_ogre_plugin_windows.common import value
+from .firefox import iter_firefox_tabs
 
 
 def _record(fields: dict) -> Record:
