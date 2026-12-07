@@ -200,7 +200,7 @@ class UserAccessLogging(OgreBatchedPlugin):
     def parse(self, input_files: list[BatchEntry], plugin_file: str) -> RunReport:
         config = PluginConfiguration.load(plugin_file)
         report = RunReport()
-        for group in group_windows_stores(input_files).values():
+        for group in group_windows_stores(input_files, report):
             identities = []
             clients = []
             for entry in group:

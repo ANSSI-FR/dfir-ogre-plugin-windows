@@ -115,6 +115,8 @@ class TestWmiRepository(TestCase):
             )
 
         entries = self.repository("current") + self.repository("previous", 5)
+        # A retired mapping with only its header must not hide current records.
+        entries.append(self.entry("mapping3.map", self.mapping(1)[:24], "current"))
         with patch("dissect.cim.cim.CIM", side_effect=read_cim):
             report = self.parse(entries)
 

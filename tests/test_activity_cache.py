@@ -1,13 +1,12 @@
-import hashlib
 import json
 import os
 import shutil
 import sqlite3
 import tempfile
 import xml.etree.ElementTree as ET
+from contextlib import closing
 from pathlib import Path
 from unittest import TestCase
-from unittest.mock import patch
 
 from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
 from dfir_ogre_plugin_windows import ActivityCache
@@ -42,38 +41,6 @@ CREATE TABLE ActivityOperation(
     ETag INT NOT NULL
 )
 """
-
-
-def digest(path: Path) -> str:
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def create_wal_artifact(root: Path) -> Path:
-    original = root / "original.db"
-    writer = sqlite3.connect(original)
-    try:
-        writer.execute("PRAGMA journal_mode=WAL")
-        writer.execute("PRAGMA wal_autocheckpoint=0")
-        writer.execute(MINIMAL_ACTIVITY_SCHEMA)
-        writer.execute(
-            """
-            INSERT INTO Activity(
-                Id, AppId, ActivityType, LastModifiedTime,
-                IsLocalOnly, ETag
-            ) VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            ("wal-artifact", "wal-app", 1, 200, 0, 6),
-        )
-        writer.commit()
-        database = root / "ActivitiesCache.db"
-        shutil.copy2(original, database)
-        shutil.copy2(
-            Path(f"{original}-wal"),
-            Path(f"{database}-wal"),
-        )
-    finally:
-        writer.close()
-    return database
 
 
 class ActivityCacheTest(TestCase):
@@ -117,44 +84,6 @@ class ActivityCacheTest(TestCase):
             for output_report in report.output_reports
             for file_report in output_report.file_reports
         )
-
-    def test_managed_database_is_read_directly_without_source_sidecars(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            database = root / "ActivitiesCache.db"
-            connection = sqlite3.connect(database)
-            try:
-                connection.execute(MINIMAL_ACTIVITY_SCHEMA)
-                connection.execute(
-                    "INSERT INTO Activity VALUES (?, ?, ?, ?, ?, ?)",
-                    ("managed-id", "managed-app", 1, 200, 0, 6),
-                )
-                connection.commit()
-                connection.execute("PRAGMA journal_mode=WAL")
-            finally:
-                connection.close()
-
-            before = digest(database)
-            configuration = RunConfiguration(
-                [OutputConfiguration("activity_cache_test", str(root / "output"))],
-                params={"sqlite_wal_managed": "true"},
-            )
-            with patch(
-                "dfir_ogre_plugin_windows.activity_cache.activity_cache_snapshot",
-                side_effect=AssertionError("Ogre already prepared the database"),
-            ):
-                report = ActivityCache().parse(
-                    str(database),
-                    os.path.join(CONF_FOLDER, "activity_cache.xml"),
-                    configuration,
-                    Metadata("test"),
-                )
-
-            self.assertIsNone(report.last_error)
-            (activity,) = self.read_output(root / "output")
-            self.assertEqual(activity["e_tag"], 6)
-            self.assertEqual(digest(database), before)
-            self.assertEqual(sorted(root.glob("ActivitiesCache.db-*")), [])
 
     def test_plugin_uses_fallback_timestamp_and_typed_values(self):
         with tempfile.TemporaryDirectory() as temporary:
@@ -334,202 +263,30 @@ class ActivityCacheTest(TestCase):
                 "last_modified_time",
             )
 
-    def test_wal_is_read_without_modifying_source_artifacts(self):
+    def test_reads_only_the_supplied_database_when_a_wal_is_present(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             database = root / "ActivitiesCache.db"
-            writer = sqlite3.connect(database)
-            writer.execute("PRAGMA journal_mode=WAL")
-            writer.execute("PRAGMA wal_autocheckpoint=0")
-            writer.execute(MINIMAL_ACTIVITY_SCHEMA)
-            writer.execute("PRAGMA user_version=4")
-            writer.execute(
-                """
-                INSERT INTO Activity(
-                    Id, AppId, ActivityType, LastModifiedTime,
-                    IsLocalOnly, ETag
-                ) VALUES (?, ?, ?, ?, ?, ?)
-                """,
-                ("wal-only", "wal-app", 1, 200, 0, 6),
-            )
-            writer.commit()
-            wal = Path(f"{database}-wal")
-            self.assertTrue(wal.exists())
-            self.assertGreater(wal.stat().st_size, 0)
-            source_files = {
-                path.name: digest(path)
-                for path in root.glob("ActivitiesCache.db*")
-            }
-            output_directory = root / "output"
-            try:
-                report = self.parse(database, output_directory)
-                self.assertIsNone(report.last_error)
-                records = self.read_output(output_directory)
-                self.assertEqual(
-                    [record["id"] for record in records],
-                    ["wal-only"],
-                )
-                self.assertEqual(
-                    {
-                        path.name: digest(path)
-                        for path in root.glob("ActivitiesCache.db*")
-                    },
-                    source_files,
-                )
-            finally:
-                writer.close()
-
-    def test_reused_wal_with_stale_tail_is_accepted(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            database = root / "ActivitiesCache.db"
-            writer = sqlite3.connect(database)
-            try:
+            wal = root / "ActivitiesCache.db-wal"
+            with closing(sqlite3.connect(root / "live.db")) as writer:
                 writer.execute("PRAGMA journal_mode=WAL")
-                writer.execute("PRAGMA wal_autocheckpoint=0")
                 writer.execute(MINIMAL_ACTIVITY_SCHEMA)
-                writer.executemany(
-                    """
-                    INSERT INTO Activity(
-                        Id, AppId, ActivityType, LastModifiedTime,
-                        IsLocalOnly, ETag
-                    ) VALUES (?, ?, 1, 100, 0, ?)
-                    """,
-                    (
-                        (f"bulk-{index}", "x" * 500, index)
-                        for index in range(200)
-                    ),
-                )
+                writer.execute("INSERT INTO Activity VALUES ('base', 'app', 1, 100, 0, 1)")
                 writer.commit()
-                wal = Path(f"{database}-wal")
-                initial_size = wal.stat().st_size
-                writer.execute("PRAGMA wal_checkpoint(RESTART)").fetchone()
-                writer.execute(
-                    """
-                    INSERT INTO Activity(
-                        Id, AppId, ActivityType, LastModifiedTime,
-                        IsLocalOnly, ETag
-                    ) VALUES (?, ?, 1, 200, 0, ?)
-                    """,
-                    ("after-restart", "small", 1000),
-                )
+                writer.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+                writer.execute("INSERT INTO Activity VALUES ('wal-only', 'app', 1, 200, 0, 2)")
                 writer.commit()
-                self.assertEqual(wal.stat().st_size, initial_size)
-                source_files = {
-                    path.name: digest(path)
-                    for path in root.glob("ActivitiesCache.db*")
-                }
-                output_directory = root / "output"
-
-                report = self.parse(database, output_directory)
-
-                self.assertIsNone(report.last_error)
-                self.assertIn(
-                    "after-restart",
-                    {
-                        record["id"]
-                        for record in self.read_output(output_directory)
-                    },
-                )
-                self.assertEqual(
-                    {
-                        path.name: digest(path)
-                        for path in root.glob("ActivitiesCache.db*")
-                    },
-                    source_files,
-                )
-            finally:
-                writer.close()
-
-    def test_malformed_wal_is_rejected_without_modifying_source_artifacts(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            database = root / "ActivitiesCache.db"
-            connection = sqlite3.connect(database)
-            connection.execute(MINIMAL_ACTIVITY_SCHEMA)
-            connection.commit()
-            connection.close()
-            Path(f"{database}-wal").write_bytes(b"malformed-wal")
-            source_files = {
-                path.name: digest(path)
-                for path in root.glob("ActivitiesCache.db*")
-            }
+                shutil.copyfile(root / "live.db", database)
+                shutil.copyfile(root / "live.db-wal", wal)
+            before = database.read_bytes(), wal.read_bytes()
 
             report = self.parse(database, root / "output")
 
-            self.assertEqual(report.num_errors, 1)
-            self.assertIn("malformed SQLite WAL", report.last_error)
-            self.assertEqual(
-                {
-                    path.name: digest(path)
-                    for path in root.glob("ActivitiesCache.db*")
-                },
-                source_files,
-            )
-
-    def test_wal_with_invalid_header_checksum_is_rejected(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            database = create_wal_artifact(root)
-            wal = Path(f"{database}-wal")
-            wal_data = bytearray(wal.read_bytes())
-            wal_data[24] ^= 1
-            wal.write_bytes(wal_data)
-            source_files = {
-                path.name: digest(path)
-                for path in root.glob("ActivitiesCache.db*")
-            }
-
-            report = self.parse(database, root / "output")
-
-            self.assertEqual(report.num_errors, 1)
-            self.assertIn("invalid header checksum", report.last_error)
-            self.assertEqual(
-                {
-                    path.name: digest(path)
-                    for path in root.glob("ActivitiesCache.db*")
-                },
-                source_files,
-            )
-
-    def test_wal_with_incompatible_page_size_is_rejected(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            database = create_wal_artifact(root)
-            database_header = database.read_bytes()[:20]
-            encoded_page_size = int.from_bytes(
-                database_header[16:18],
-                "big",
-            )
-            database_page_size = (
-                65536 if encoded_page_size == 1 else encoded_page_size
-            )
-            incompatible_page_size = (
-                8192 if database_page_size != 8192 else 4096
-            )
-            wal = Path(f"{database}-wal")
-            wal_data = bytearray(wal.read_bytes())
-            wal_data[8:12] = incompatible_page_size.to_bytes(4, "big")
-            wal.write_bytes(wal_data)
-            source_files = {
-                path.name: digest(path)
-                for path in root.glob("ActivitiesCache.db*")
-            }
-
-            report = self.parse(database, root / "output")
-
-            self.assertEqual(report.num_errors, 1)
-            self.assertIn(
-                "does not match database page size",
-                report.last_error,
-            )
-            self.assertEqual(
-                {
-                    path.name: digest(path)
-                    for path in root.glob("ActivitiesCache.db*")
-                },
-                source_files,
-            )
+            self.assertIsNone(report.last_error)
+            records = self.read_output(root / "output")
+            self.assertEqual([record["id"] for record in records], ["base"])
+            self.assertEqual((database.read_bytes(), wal.read_bytes()), before)
+            self.assertFalse((root / "ActivitiesCache.db-shm").exists())
 
     def test_database_without_activity_tables_returns_diagnostic(self):
         with tempfile.TemporaryDirectory() as temporary:

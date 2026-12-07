@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<plugin parser="ChromiumSession" file_encoding="UTF_8">
+<plugin parser="ChromeSession" file_encoding="UTF_8">
   <mapping data_type="browser_session_tab">
-    <name>Chromium Session Tab</name>
-    <description>Each row represents a tab in a Chromium SNSS session or tab-restore file. The row preserves its recorded state, position, selected page and available tab dates. Match the tab record index to navigation records from the same collected file. Tab last access and closure timestamps describe the state of the tab.</description>
-    <short_description>Shows tabs, selected pages, and tab state preserved in Chromium session and tab logs.</short_description>
+    <name>Chrome Session Tab</name>
+    <description>Each row represents a tab in a Chrome or Edge SNSS session or tab-restore file. The row preserves its recorded state, position, selected page and available tab dates. Match the tab record index to navigation records from the same collected file. Tab last access and closure timestamps describe the state of the tab.</description>
+    <short_description>Shows tabs, selected pages, and tab state preserved in Chrome and Edge session and tab logs.</short_description>
     <category>Browser Artefacts</category>
     <default_date_pattern value="iso" />
     <default_parser value="Ignore" />
@@ -32,9 +32,9 @@
   </mapping>
 
   <mapping data_type="browser_session_navigation">
-    <name>Chromium Session Navigation</name>
-    <description>Each row represents an entry in a Chromium tab's saved navigation stack. Entries are ordered within a tab. Match the tab record index to tab records from the same collected file. Session navigation entries reflect the saved snapshot and may lack individual timestamps.</description>
-    <short_description>Shows URLs, titles, and navigation order recovered from Chromium session tabs.</short_description>
+    <name>Chrome Session Navigation</name>
+    <description>Each row represents an entry in a Chrome or Edge tab's saved navigation stack. Entries are ordered within a tab. Match the tab record index to tab records from the same collected file. Session navigation entries reflect the saved snapshot and may lack individual timestamps.</description>
+    <short_description>Shows URLs, titles, and navigation order recovered from Chrome and Edge session tabs.</short_description>
     <category>Browser Artefacts</category>
     <default_date_pattern value="iso" />
     <default_parser value="Ignore" />

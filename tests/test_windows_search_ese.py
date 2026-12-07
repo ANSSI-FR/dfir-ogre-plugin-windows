@@ -1,6 +1,9 @@
 """ESE Windows Search table and column decoding."""
 
+import sqlite3
+from contextlib import closing
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from types import SimpleNamespace
 from unittest import TestCase
 from unittest.mock import Mock, patch
@@ -8,6 +11,7 @@ from unittest.mock import Mock, patch
 import pyesedb
 
 from dfir_ogre_plugin_windows.windows_search_ese import iter_ese_search
+from dfir_ogre_plugin_windows.windows_search_sqlite import iter_sqlite_search
 
 _PROPERTIES = {
     "System.ItemPathDisplay": ("path", "text"),
@@ -115,6 +119,64 @@ class WindowsSearchEseTest(TestCase):
                 ),
             ],
         )
+
+    def test_both_formats_enrich_only_scopes_with_one_distinct_parent(self):
+        documents = [(11, 1), (12, 2), (13, 3), (14, 4)]
+        paths = [
+            (1, None, "Users"),
+            (1, None, "Users"),
+            (2, 4, "One"),
+            (2, 4, "one"),
+            (2, 4, "One"),
+            (3, 5, None),
+            (3, 5, None),
+            (3, 5, "Three"),
+            (4, None, "Four"),
+            (4, 6, "Four"),
+        ]
+        ese = self._parse(
+            {
+                "SystemIndex_Gthr": _table(
+                    ["DocumentID", "ScopeID"], [_record(*row) for row in documents]
+                ),
+                "SystemIndex_GthrPth": _table(
+                    ["Scope", "Parent", "Name"],
+                    [
+                        _record(scope, parent, text={2: name})
+                        for scope, parent, name in paths
+                    ],
+                ),
+            }
+        )
+        with TemporaryDirectory() as temp:
+            path = Path(temp) / "Windows-gather.db"
+            with closing(sqlite3.connect(path)) as writer:
+                writer.executescript("""
+                    CREATE TABLE SystemIndex_Gthr(DocumentID INTEGER, ScopeID INTEGER);
+                    CREATE TABLE SystemIndex_GthrPth(Scope INTEGER, Parent INTEGER, Name TEXT COLLATE NOCASE);
+                """)
+                writer.executemany(
+                    "INSERT INTO SystemIndex_Gthr VALUES (?, ?)", documents
+                )
+                writer.executemany(
+                    "INSERT INTO SystemIndex_GthrPth VALUES (?, ?, ?)", paths
+                )
+                writer.commit()
+            sqlite = list(iter_sqlite_search(path, {}))
+
+        self.assertCountEqual(
+            ese,
+            [
+                (
+                    "windows_search_gather",
+                    {"work_id": 11, "scope_id": 1, "parent_name": "Users"},
+                ),
+                ("windows_search_gather", {"work_id": 12, "scope_id": 2}),
+                ("windows_search_gather", {"work_id": 13, "scope_id": 3}),
+                ("windows_search_gather", {"work_id": 14, "scope_id": 4}),
+            ],
+        )
+        self.assertCountEqual(sqlite, ese)
 
     def test_reads_legacy_property_table_with_big_endian_binary_values(self):
         names = ["DocID", "System_DateModified", "System_Size"]

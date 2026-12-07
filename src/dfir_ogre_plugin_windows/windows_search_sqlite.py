@@ -100,13 +100,13 @@ def _read_gather(
             ("Name", "parent_name", "text"),
         ):
             if column.casefold() in parent:
-                parent_fields.append(f"MIN({column}) AS {name}")
+                parent_fields.append(f"{column} COLLATE BINARY AS {name}")
                 selected.append(f"p.{name}")
                 fields.append((name, kind))
         if parent_fields:
             join = (
-                f" LEFT JOIN (SELECT Scope, {', '.join(parent_fields)} "
-                f"FROM {_GATHER_PATH} GROUP BY Scope HAVING COUNT(*) = 1) p "
+                f" LEFT JOIN (SELECT * FROM (SELECT DISTINCT Scope, {', '.join(parent_fields)} "
+                f"FROM {_GATHER_PATH}) GROUP BY Scope HAVING COUNT(*) = 1) p "
                 "ON g.ScopeID = p.Scope"
             )
 

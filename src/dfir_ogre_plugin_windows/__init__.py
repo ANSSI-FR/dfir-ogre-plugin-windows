@@ -8,7 +8,7 @@ from .activity_cache import ActivityCache as ActivityCache
 from .anydesk import AnyDeskLog as AnyDeskLog
 from .autoruns import Autoruns as Autoruns
 from .bits import BitsQueue as BitsQueue
-from .browser_sessions import ChromiumSession as ChromiumSession
+from .browser_sessions import ChromeSession as ChromeSession
 from .browser_sessions import FirefoxSession as FirefoxSession
 from .chrome_extension import ChromeExtension as ChromeExtension
 from .csv import Csv as Csv

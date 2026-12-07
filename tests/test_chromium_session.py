@@ -1,9 +1,17 @@
+import json
 import struct
 from datetime import datetime, timezone
 from io import BytesIO
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
+from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
+
+from dfir_ogre_plugin_windows import ChromeSession
 from dfir_ogre_plugin_windows.chromium_session import iter_chromium_tabs
+
+from . import CONF_FOLDER
 
 
 _TIME = 13_380_163_200_123_456
@@ -219,3 +227,38 @@ class ChromiumSessionTest(TestCase):
         self.assertEqual(tabs, [])
         self.assertEqual(len(issues), 1)
         self.assertIn("header", issues[0])
+
+    def test_chrome_plugin_keeps_browser_identity_on_tab_and_navigation_rows(self):
+        for product, browser in (
+            (r"Google\Chrome", "chrome"),
+            (r"Microsoft\Edge", "edge"),
+        ):
+            with self.subTest(product=product), TemporaryDirectory() as temporary:
+                folder = Path(temporary)
+                source = folder / "collected.data"
+                source.write_bytes(
+                    struct.pack("<4sI", b"SNSS", 3)
+                    + _navigation(6, 1, 0, "https://page.example/", timestamp=_TIME)
+                )
+                metadata = Metadata("test")
+                metadata.original_filename = (
+                    rf"{product}\User Data\Default\Current Session"
+                )
+                report = ChromeSession().parse(
+                    str(source),
+                    str(Path(CONF_FOLDER) / "chrome_session.xml"),
+                    RunConfiguration([
+                        OutputConfiguration("raw", temporary),
+                        OutputConfiguration("timeline", temporary, with_timeline=True),
+                    ]),
+                    metadata,
+                )
+                self.assertEqual(report.num_errors, 0, report.last_error)
+                for data_type in ("browser_session_tab", "browser_session_navigation"):
+                    row = json.loads((folder / f"raw.{data_type}.jsonl").read_text())
+                    self.assertEqual(row["browser"], browser)
+                    self.assertEqual(row["source_file"], "Current Session")
+                event = json.loads(
+                    (folder / "timeline.browser_session_navigation.jsonl").read_text()
+                )
+                self.assertEqual(event["timestamp"], "2025-01-01T00:00:00.123456+00:00")

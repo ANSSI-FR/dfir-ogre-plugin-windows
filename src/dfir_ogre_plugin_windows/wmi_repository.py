@@ -46,16 +46,17 @@ def _skip_mapping_table(stream: BinaryIO, entry_count: int, entry_size: int) -> 
     stream.seek(free_entries * 4, 1)
 
 
-def _mapping_info(stream: BinaryIO) -> tuple[str, int, int, int]:
-    """Check both tables in a v2.2 mapping without reading their entries."""
-    objects_header = _read_mapping_header(stream)
+def _mapping_page_counts(
+    stream: BinaryIO, objects_header: c_cim.mapping_header
+) -> tuple[int, int]:
+    """Validate the selected mapping and return page counts for modern repositories."""
     if is_xp_mapping(objects_header):
         stream.seek(0)
         xp_header = _read_mapping_header(stream, xp=True)
         _skip_mapping_table(stream, xp_header.mapping_entry_count, 4)
         if c_cim.uint32(stream) != 0xDCBA:
             raise ValueError("invalid WMI mapping layout")
-        return "2.1", xp_header.version, 0, 0
+        raise NotImplementedError("unsupported_format: WMI repository version 2.1")
 
     entry_size = len(c_cim.mapping_entry)
     _skip_mapping_table(stream, objects_header.mapping_entry_count, entry_size)
@@ -74,12 +75,7 @@ def _mapping_info(stream: BinaryIO) -> tuple[str, int, int, int]:
     _skip_mapping_table(stream, index_header.mapping_entry_count, entry_size)
     if stream.tell() > fstat(stream.fileno()).st_size:
         raise ValueError("truncated WMI index mapping")
-    return (
-        "2.2",
-        objects_header.version,
-        objects_header.physical_page_count,
-        index_header.physical_page_count,
-    )
+    return objects_header.physical_page_count, index_header.physical_page_count
 
 
 def _open_repository(files: dict[str, BatchEntry], stack: ExitStack) -> cim.CIM:
@@ -88,32 +84,41 @@ def _open_repository(files: dict[str, BatchEntry], stack: ExitStack) -> cim.CIM:
         if _MAPPING_NAME.fullmatch(name):
             stream = stack.enter_context(open(entry.file, "rb"))
             try:
-                mappings[name] = (_mapping_info(stream), stream)
+                mappings[name] = (_read_mapping_header(stream), stream)
             except (EOFError, ValueError, cim.Error) as error:
                 raise ValueError(
                     f"invalid {name.upper()}: {error or 'truncated mapping'}"
                 ) from error
 
-    versions = {info[0] for info, _ in mappings.values()}
+    versions = {
+        "2.1" if is_xp_mapping(header) else "2.2" for header, _ in mappings.values()
+    }
     if len(versions) > 1 or ("2.2" in versions and files.keys() & _XP_FILES):
         raise ValueError("mixed WMI mapping formats")
-    if "2.1" in versions or files.keys() & _XP_FILES:
-        raise ValueError("unsupported_format: WMI repository version 2.1")
-    for name in ("objects.data", "index.btr"):
-        if name not in files:
-            raise ValueError(f"missing {name.upper()}")
     if not mappings:
+        if files.keys() & _XP_FILES:
+            raise NotImplementedError("unsupported_format: WMI repository version 2.1")
         raise ValueError("missing MAPPING*.MAP")
 
     # Modern repositories keep successive mapping generations with a sequence
     # number in each header. Dissect selects the highest sequence number.
-    sequence = max(info[1] for info, _ in mappings.values())
+    sequence = max(header.version for header, _ in mappings.values())
     current = [
-        (info, stream) for info, stream in mappings.values() if info[1] == sequence
+        name for name, (header, _) in mappings.items() if header.version == sequence
     ]
     if len(current) != 1:
         raise ValueError(f"ambiguous mapping for sequence {sequence}")
-    (_, _, object_pages, index_pages), mapping = current[0]
+    name = current[0]
+    header, mapping = mappings[name]
+    try:
+        object_pages, index_pages = _mapping_page_counts(mapping, header)
+    except (EOFError, ValueError, cim.Error) as error:
+        raise ValueError(
+            f"invalid {name.upper()}: {error or 'truncated mapping'}"
+        ) from error
+    for name in ("objects.data", "index.btr"):
+        if name not in files:
+            raise ValueError(f"missing {name.upper()}")
     objects = stack.enter_context(open(files["objects.data"].file, "rb"))
     index = stack.enter_context(open(files["index.btr"].file, "rb"))
     for stream, pages, page_size, name in (
@@ -204,7 +209,7 @@ class WmiRepository(OgreBatchedPlugin):
     def parse(self, input_files: list[BatchEntry], plugin_file: str) -> RunReport:
         config = PluginConfiguration.load(plugin_file)
         report = RunReport()
-        for entries in group_windows_stores(input_files).values():
+        for entries in group_windows_stores(input_files, report):
             files = {}
             source = entries[0].metadata.original_filename or entries[0].file
             try:

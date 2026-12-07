@@ -114,10 +114,10 @@ def _chromium_browser(path: PureWindowsPath) -> str:
     return "chromium"
 
 
-class ChromiumSession(OgrePlugin):
+class ChromeSession(OgrePlugin):
     def description(self) -> PluginDescription:
         return PluginDescription(
-            "ChromiumSession", "Read Chromium session and tab logs"
+            "ChromeSession", "Read Chrome and Edge session and tab logs"
         )
 
     def parse(
