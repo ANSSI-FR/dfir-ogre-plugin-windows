@@ -26,10 +26,10 @@ from .windows_store import group_windows_stores, store_entry_basename
 _REPOSITORY_FILES = {"index.btr", "objects.data"}
 _XP_FILES = {"index.map", "objects.map", "mapping.ver"}
 _MAPPING_NAME = re.compile(r"mapping[0-9]+\.map")
-_DATA_TYPES = {
-    "__eventfilter": "wmi_event_filter",
-    "__eventconsumer": "wmi_event_consumer",
-    "__filtertoconsumerbinding": "wmi_filter_consumer_binding",
+_OBJECT_KINDS = {
+    "__eventfilter": "event_filter",
+    "__eventconsumer": "event_consumer",
+    "__filtertoconsumerbinding": "filter_consumer_binding",
 }
 
 
@@ -137,17 +137,17 @@ def _namespace_classes(namespace: cim.Namespace) -> Iterator[tuple[str, cim.Clas
     for class_ in classes.values():
         name = class_.name.casefold()
         parent = class_.super_class_name.casefold()
-        data_type = _DATA_TYPES.get(name)
+        object_kind = _OBJECT_KINDS.get(name)
         seen = {name}
         while parent and parent not in seen:
             # Only consumers have subscription records in derived classes.
             if parent == "__eventconsumer":
-                data_type = _DATA_TYPES[parent]
+                object_kind = _OBJECT_KINDS[parent]
             seen.add(parent)
             ancestor = classes.get(parent)
             parent = ancestor.super_class_name.casefold() if ancestor else ""
-        if data_type and not parent:
-            yield data_type, class_
+        if object_kind and not parent:
+            yield object_kind, class_
 
 
 def _object_path(namespace: str, class_name: str, keys: dict) -> str | None:
@@ -175,9 +175,10 @@ def _property_value(data: CimType | list[CimType]) -> Value:
 
 
 def _instance_record(
-    namespace: str, class_name: str, instance: cim.Instance, data_type: str
+    namespace: str, class_name: str, instance: cim.Instance, object_kind: str
 ) -> Record:
     record = Record()
+    record.add("object_kind", Value.String(object_kind))
     record.add("namespace", Value.String(namespace))
     record.add("class_name", Value.String(class_name))
     record.add("format_version", Value.String("2.2"))
@@ -189,9 +190,7 @@ def _instance_record(
     for name, prop in instance.properties.items():
         if prop.is_initialized:
             properties.add(name, _property_value(prop.value))
-            if data_type == "wmi_filter_consumer_binding" and isinstance(
-                prop.value, str
-            ):
+            if object_kind == "filter_consumer_binding" and isinstance(prop.value, str):
                 if name.casefold() == "filter":
                     record.add("filter_reference", Value.String(prop.value))
                 elif name.casefold() == "consumer":
@@ -234,12 +233,9 @@ class WmiRepository(OgreBatchedPlugin):
         with ExitStack() as stack:
             repository = _open_repository(files, stack)
             source = files["objects.data"]
-            outputs = {
-                data_type: stack.enter_context(
-                    Output(source.run_config, config, source.metadata, data_type)
-                )
-                for data_type in _DATA_TYPES.values()
-            }
+            output = stack.enter_context(
+                Output(source.run_config, config, source.metadata, "wmi_repository_object")
+            )
             namespaces = [repository.root]
             seen = set()
             while namespaces:
@@ -250,12 +246,12 @@ class WmiRepository(OgreBatchedPlugin):
                 seen.add(name)
                 try:
                     namespaces.extend(namespace.namespaces)
-                    for data_type, class_ in _namespace_classes(namespace):
+                    for object_kind, class_ in _namespace_classes(namespace):
                         try:
                             for instance in class_.instances:
-                                outputs[data_type].write(
+                                output.write(
                                     _instance_record(
-                                        namespace.name, class_.name, instance, data_type
+                                        namespace.name, class_.name, instance, object_kind
                                     )
                                 )
                         except Exception as error:
@@ -264,5 +260,4 @@ class WmiRepository(OgreBatchedPlugin):
                             )
                 except Exception as error:
                     report.add_error(f"WMI namespace {namespace.name}: {error}")
-            for output in outputs.values():
-                report.add_output_report(output.get_report())
+            report.add_output_report(output.get_report())

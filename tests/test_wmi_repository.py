@@ -121,7 +121,16 @@ class TestWmiRepository(TestCase):
             report = self.parse(entries)
 
         self.assertEqual(report.num_errors, 0, report.last_error)
-        filters = self.rows("wmi_event_filter")
+        self.assertEqual(
+            {file.name for file in self.path.glob("raw.*.jsonl")},
+            {"raw.wmi_repository_object.jsonl"},
+        )
+        rows = self.rows("wmi_repository_object")
+        self.assertCountEqual(
+            [row["object_kind"] for row in rows],
+            ["event_filter", "event_consumer", "filter_consumer_binding"] * 2,
+        )
+        filters = [row for row in rows if row["object_kind"] == "event_filter"]
         self.assertEqual(len(filters), 2)
         self.assertEqual(
             {row["ogre_md"]["vss"]: row["properties"]["name"] for row in filters},
@@ -133,13 +142,15 @@ class TestWmiRepository(TestCase):
         )
         self.assertEqual(filters[0]["format_version"], "2.2")
         self.assertEqual(filters[0]["allocation_state"], "active")
-        consumer = self.rows("wmi_event_consumer")[0]
+        consumer = next(row for row in rows if row["object_kind"] == "event_consumer")
         self.assertEqual(consumer["class_name"], "LogFileEventConsumer")
         self.assertEqual(
             consumer["object_path"],
             r'root\custom\diagnostics:LogFileEventConsumer.Name="Current"',
         )
-        binding = self.rows("wmi_filter_consumer_binding")[0]
+        binding = next(
+            row for row in rows if row["object_kind"] == "filter_consumer_binding"
+        )
         self.assertEqual(binding["namespace"], r"root\custom\diagnostics")
         self.assertEqual(
             binding["object_path"],
