@@ -4,7 +4,9 @@ from xml.etree import ElementTree
 
 from dateutil.parser import isoparse
 from dfir_ogre_common import (
+    BatchEntry,
     Metadata,
+    OgreBatchedPlugin,
     OgrePlugin,
     Output,
     PluginConfiguration,
@@ -194,25 +196,44 @@ class ScheduledTaskFile(OgrePlugin):
         run_config: RunConfiguration,
         metadata: Metadata,
     ) -> RunReport:
+        return ScheduledTaskFileBatched().parse(
+            [BatchEntry(input_file, run_config, metadata)], plugin_file
+        )
+
+
+class ScheduledTaskFileBatched(OgreBatchedPlugin):
+    def description(self) -> PluginDescription:
+        return PluginDescription(
+            "ScheduledTaskFileBatched", "Parse Windows scheduled task files in a batch"
+        )
+
+    def parse(self, input_files: list[BatchEntry], plugin_file: str) -> RunReport:
         report = RunReport()
-        output = None
         try:
-            plugin_config = PluginConfiguration.load(plugin_file)
-            with open(input_file, "rb") as source:
-                payload = source.read(MAX_TASK_BYTES + 1)
-            if len(payload) > MAX_TASK_BYTES:
-                raise ValueError(
-                    f"Task file exceeds the size limit of {MAX_TASK_BYTES} bytes"
-                )
-            if _is_legacy_job(payload, metadata.original_filename or input_file):
-                fields = parse_legacy_task(payload)
-            else:
-                fields = _parse_xml_task(payload)
-            with Output(run_config, plugin_config, metadata) as output:
-                output.write(_record(fields))
+            config = PluginConfiguration.load(plugin_file)
         except Exception as error:
             report.add_error(f"ScheduledTaskFile: {error}")
-        finally:
-            if output is not None:
-                report.add_output_report(output.get_report())
+            return report
+
+        for entry in input_files:
+            source_name = entry.metadata.original_filename or entry.file
+            try:
+                with open(entry.file, "rb") as source:
+                    payload = source.read(MAX_TASK_BYTES + 1)
+                if len(payload) > MAX_TASK_BYTES:
+                    raise ValueError(
+                        f"Task file exceeds the size limit of {MAX_TASK_BYTES} bytes"
+                    )
+                if _is_legacy_job(payload, source_name):
+                    fields = parse_legacy_task(payload)
+                else:
+                    fields = _parse_xml_task(payload)
+                output = Output(entry.run_config, config, entry.metadata)
+                try:
+                    with output as writer:
+                        writer.write(_record(fields))
+                finally:
+                    report.add_output_report(output.get_report())
+            except Exception as error:
+                report.add_error(f"ScheduledTaskFile {source_name}: {error}")
         return report

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<plugin parser="ScheduledTaskFile" file_encoding="UTF_8">
+<plugin parser="ScheduledTaskFileBatched" batch="true" file_encoding="UTF_8">
   <mapping data_type="scheduled_task_file">
     <name>Windows Scheduled Task File</name>
     <description>Each row describes a Windows Task Scheduler definition from an XML or legacy .job file. It records configured actions, triggers, and settings for investigating persistence. A registration event is available when a task definition supplies a date with an explicit timezone.</description>

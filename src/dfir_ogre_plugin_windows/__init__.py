@@ -82,6 +82,7 @@ from .registry.user_assist import RegUserAssist as RegUserAssist
 from .registry.user_profile import RegUserProfile as RegUserProfile
 from .scheduled_tasks import (
     ScheduledTaskFile as ScheduledTaskFile,
+    ScheduledTaskFileBatched as ScheduledTaskFileBatched,
     RegScheduledTask as RegScheduledTask,
 )
 from .setupapi import SetupApiLog as SetupApiLog

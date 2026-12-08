@@ -3,9 +3,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
-from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
+from dfir_ogre_common import BatchEntry, Metadata, OutputConfiguration, RunConfiguration
 
-from dfir_ogre_plugin_windows import ScheduledTaskFile
+from dfir_ogre_plugin_windows import ScheduledTaskFile, ScheduledTaskFileBatched
 
 from . import CONF_FOLDER
 
@@ -45,6 +45,42 @@ class TestScheduledTaskFile(TestCase):
                 ]
 
             return report, rows("records"), rows("timeline")
+
+    def test_batch_continues_after_malformed_xml_and_job(self):
+        with TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            config = RunConfiguration([OutputConfiguration("records", temporary)])
+            entries = []
+            for name, payload in (
+                ("First", f'<Task xmlns="{TASK_NAMESPACE}"/>'.encode()),
+                ("Broken", b"<Task>"),
+                ("Broken.job", b"\x01"),
+                ("Last", f'<Task xmlns="{TASK_NAMESPACE}"/>'.encode()),
+            ):
+                source = folder / name
+                source.write_bytes(payload)
+                metadata = Metadata("task-host")
+                metadata.original_filename = rf"C:\Windows\Tasks\{name}"
+                entries.append(BatchEntry(str(source), config, metadata))
+
+            with self.assertLogs(level="ERROR") as errors:
+                report = ScheduledTaskFileBatched().parse(
+                    entries, str(Path(CONF_FOLDER) / "scheduled_task_file.xml")
+                )
+            self.assertIn(entries[1].metadata.original_filename, errors.output[0])
+            self.assertIn(entries[2].metadata.original_filename, errors.output[1])
+
+            self.assertEqual(report.num_errors, 2)
+            self.assertIn(entries[2].metadata.original_filename, report.last_error)
+            output = folder / "records.scheduled_task_file.jsonl"
+            rows = [json.loads(line) for line in output.read_text().splitlines()]
+            self.assertEqual(
+                [row["ogre_md"]["original_filename"] for row in rows],
+                [
+                    entries[0].metadata.original_filename,
+                    entries[3].metadata.original_filename,
+                ],
+            )
 
     def test_xml_task_keeps_all_actions_and_triggers(self):
         clsid = "{28D74502-A6A5-4654-A923-2513D8D80491}"
