@@ -94,6 +94,7 @@ from .ual import UserAccessLogging as UserAccessLogging
 from .w3c_logs import IisW3CLog as IisW3CLog
 from .w3c_logs import WindowsFirewallLog as WindowsFirewallLog
 from .wer import Wer as Wer
+from .wer import WerBatched as WerBatched
 from .windows_search import WindowsSearchIndex as WindowsSearchIndex
 from .wmi_repository import WmiRepository as WmiRepository
 

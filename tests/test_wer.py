@@ -1,11 +1,13 @@
 import json
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
 
-from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
+from dfir_ogre_common import BatchEntry, Metadata, OutputConfiguration, RunConfiguration
 
-from dfir_ogre_plugin_windows import Wer
+from dfir_ogre_plugin_windows import Wer, WerBatched
 from dfir_ogre_plugin_windows.wer import (
     InvalidWerReportError,
     decode_wer_report,
@@ -73,6 +75,34 @@ class WerDecoderTest(TestCase):
 
 
 class WerTest(TestCase):
+    def test_batch_continues_after_malformed_report(self):
+        with TemporaryDirectory() as temporary:
+            folder = Path(temporary)
+            entries = []
+            for name in ("first", "broken", "last"):
+                source = folder / name
+                source.write_text(
+                    "invalid" if name == "broken" else f"Version=1\nEventType={name}\n",
+                    encoding="utf-8",
+                )
+                metadata = Metadata("test")
+                metadata.original_filename = rf"C:\WER\{name}\Report.wer"
+                config = RunConfiguration([OutputConfiguration(name, temporary)])
+                entries.append(BatchEntry(str(source), config, metadata))
+
+            with self.assertLogs(level="ERROR") as errors:
+                report = WerBatched().parse(entries, str(Path(CONF_FOLDER) / "wer.xml"))
+
+            self.assertEqual(report.num_errors, 1)
+            self.assertIn(entries[1].metadata.original_filename, errors.output[0])
+            self.assertIn(entries[1].metadata.original_filename, report.last_error)
+            self.assertFalse((folder / "broken.wer.jsonl").exists())
+            self.assertEqual(len(report.output_reports), 2)
+            for name, entry in zip(("first", "last"), (entries[0], entries[2])):
+                row = json.loads((folder / f"{name}.wer.jsonl").read_text(encoding="utf-8"))
+                self.assertEqual(row["event_type"], name)
+                self.assertEqual(row["ogre_md"]["original_filename"], entry.metadata.original_filename)
+
     def parse_file(self, input_file: str, base_output_name: str):
         output_file = os.path.join(
             TEMP_FOLDER,

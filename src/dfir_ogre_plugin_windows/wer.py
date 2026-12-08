@@ -1,8 +1,10 @@
 from typing import Dict, List, Optional
 
 from dfir_ogre_common import (
+    BatchEntry,
     FieldMapping,
     Metadata,
+    OgreBatchedPlugin,
     OgrePlugin,
     Output,
     PluginConfiguration,
@@ -141,6 +143,16 @@ class Wer(OgrePlugin):
         run_config: RunConfiguration,
         metadata: Metadata,
     ) -> RunReport:
+        return WerBatched().parse(
+            [BatchEntry(input_file, run_config, metadata)], plugin_file
+        )
+
+
+class WerBatched(OgreBatchedPlugin):
+    def description(self) -> PluginDescription:
+        return PluginDescription("WERBatched", "Parse Windows Error Reporting files in a batch")
+
+    def parse(self, input_files: list[BatchEntry], plugin_file: str) -> RunReport:
         report = RunReport()
         try:
             plugin_config = PluginConfiguration.load(
@@ -165,38 +177,31 @@ class Wer(OgrePlugin):
             report.add_error(f"WER configuration: {exception}")
             return report
 
-        try:
-            with open(input_file, "rb") as input_stream:
-                payload = input_stream.read()
-        except Exception as exception:
-            report.add_error(f"WER input: {exception}")
-            return report
+        for entry in input_files:
+            source = entry.metadata.original_filename or entry.file
+            try:
+                with open(entry.file, "rb") as input_stream:
+                    payload = input_stream.read()
+            except Exception as exception:
+                report.add_error(f"WER input: {source}: {exception}")
+                continue
 
-        try:
-            text = decode_wer_report(payload)
-        except InvalidWerReportError as exception:
-            report.add_error(f"Invalid WER report: {exception}")
-            return report
-        except Exception as exception:
-            report.add_error(f"WER parsing failed: {exception}")
-            return report
+            try:
+                text = decode_wer_report(payload)
+                record = build_wer_record(text, field_mapping)
+            except InvalidWerReportError as exception:
+                report.add_error(f"Invalid WER report: {source}: {exception}")
+                continue
+            except Exception as exception:
+                report.add_error(f"WER parsing failed: {source}: {exception}")
+                continue
 
-        try:
-            record = build_wer_record(text, field_mapping)
-        except Exception as exception:
-            report.add_error(f"WER parsing failed: {exception}")
-            return report
-
-        try:
-            with Output(
-                run_config,
-                plugin_config,
-                metadata,
-            ) as output:
-                output.write(record)
-            report.add_output_report(output.get_report())
-        except Exception as exception:
-            report.add_error(f"WER output: {exception}")
+            try:
+                with Output(entry.run_config, plugin_config, entry.metadata) as output:
+                    output.write(record)
+                report.add_output_report(output.get_report())
+            except Exception as exception:
+                report.add_error(f"WER output: {source}: {exception}")
         return report
 
 

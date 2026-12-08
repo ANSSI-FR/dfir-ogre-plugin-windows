@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8" ?>
-<plugin parser="WER" file_encoding="UTF_16_LE">
+<plugin parser="WERBatched" batch="true" file_encoding="UTF_16_LE">
   <mapping data_type="wer">
     <name>Wer Reports</name>
     <description
