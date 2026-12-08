@@ -30,7 +30,7 @@ build-backend = "hatchling.build"
 packages = ["src/dfir_ogre_plugin_windows"]
 
 [tool.uv.sources]
-dfir-ogre-common = { git = "https://github.com/ANSSI-FR/dfir-ogre-common.git", rev = "dc8efd87bd0a01a295b841097a2ca84f2dd38718" }
+dfir-ogre-common = { git = "https://github.com/ANSSI-FR/dfir-ogre-common.git", rev = "9ec98f1bad7acdf6ec42d3a4815b7eeaa0d252d8" }
 dfir-jumplist-parser = { git = "https://github.com/ANSSI-FR/dfir-jumplist-parser.git" }
 
 [tool.pyright]

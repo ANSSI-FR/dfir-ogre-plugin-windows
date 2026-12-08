@@ -227,7 +227,7 @@
 
       <field
         input="SnapshotID"
-        parser="Python"
+        parser="Guid"
         output="snapshot_id"
         description="identifier of the snapshot from which the file was extracted"
       />

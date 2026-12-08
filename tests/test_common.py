@@ -39,7 +39,10 @@ class CommonTest(TestCase):
             "{F20DA720-C02F-11CE-927B-0800095AE340",
         )
         self.assertEqual(normalize_guid("not-a-guid"), "not-a-guid")
+        self.assertEqual(normalize_guid("\udcff"), "\udcff")
         self.assertIsNone(normalize_guid(None))
+        for value in (42, b"GUID", {"name": "GUID"}):
+            self.assertIs(normalize_guid(value), value)
 
     def test_normalize_guid_values_preserves_container_types(self):
         guid = "{F20DA720-C02F-11CE-927B-0800095AE340}"

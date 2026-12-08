@@ -252,7 +252,7 @@ Each row is an NTFS USN Change Journal record, with file and parent identifiers,
       <field
         input="SnapshotID"
         output="snapshot_id"
-        parser="Python"
+        parser="Guid"
         description="identifier of the volume snapshot (if applicable)"
       />
     </fields>

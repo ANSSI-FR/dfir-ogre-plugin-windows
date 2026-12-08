@@ -118,7 +118,7 @@
           />
           <field
             input="Guid"
-            parser="Python"
+            parser="Guid"
             output="guid"
             description="GUID of the event provider"
           />
@@ -212,7 +212,7 @@
         <field
           input="ClassGuid"
           output="class_guid"
-          parser="Python"
+          parser="Guid"
           description="GUID of the device setup class"
         />
       </object>

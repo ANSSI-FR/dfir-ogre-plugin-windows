@@ -3,13 +3,10 @@ from datetime import datetime, timezone, tzinfo
 from typing import Dict, List, Optional, TypeVar, cast
 
 from dfir_ogre_common import AbstractParser, FieldName, Record, Value
+from dfir_ogre_common import normalize_guid as _normalize_guid
 
 
 AMCACHE_SHA1_PATTERN = re.compile(r"(?:0000)?([0-9a-fA-F]{40})")
-GUID_PATTERN = re.compile(
-    r"(?:\{[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}\}"
-    r"|[0-9A-Fa-f]{8}(?:-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12})"
-)
 T = TypeVar("T")
 
 
@@ -27,8 +24,9 @@ def normalize_amcache_sha1(identifier: object) -> str | None:
 
 def normalize_guid(identifier: T) -> T:
     """Lowercase a complete canonical GUID while preserving its representation."""
-    if isinstance(identifier, str) and GUID_PATTERN.fullmatch(identifier):
-        return cast(T, identifier.lower())
+    # Non-ASCII evidence can include lone surrogates that cannot cross the UTF-8 boundary.
+    if isinstance(identifier, str) and identifier.isascii():
+        return cast(T, _normalize_guid(identifier))
     return identifier
 
 
