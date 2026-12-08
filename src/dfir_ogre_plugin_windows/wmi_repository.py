@@ -20,6 +20,7 @@ from dissect.cim import cim
 from dissect.cim.c_cim import CIM_TYPES, DATA_PAGE_SIZE, INDEX_PAGE_SIZE, CimType, c_cim
 from dissect.cim.classes import ClassDefinition, ClassInstanceProperty
 from dissect.cim.index import Key
+from dissect.cim.mappings import MappingEntry
 from dissect.cim.utils import is_xp_mapping
 
 from .common import value
@@ -48,10 +49,10 @@ def _skip_mapping_table(stream: BinaryIO, entry_count: int, entry_size: int) -> 
     stream.seek(free_entries * 4, 1)
 
 
-def _mapping_page_counts(
+def _mapping_tables(
     stream: BinaryIO, objects_header: c_cim.mapping_header
-) -> tuple[int, int]:
-    """Validate the selected mapping and return page counts for modern repositories."""
+) -> tuple[tuple[c_cim.mapping_header, int], ...]:
+    """Return each validated mapping header and the offset of its page entries."""
     if is_xp_mapping(objects_header):
         stream.seek(0)
         xp_header = _read_mapping_header(stream, xp=True)
@@ -60,6 +61,7 @@ def _mapping_page_counts(
             raise ValueError("invalid WMI mapping layout")
         raise NotImplementedError("unsupported_format: WMI repository version 2.1")
 
+    objects_offset = stream.tell()
     entry_size = len(c_cim.mapping_entry)
     _skip_mapping_table(stream, objects_header.mapping_entry_count, entry_size)
     if c_cim.uint32(stream) != 0xDCBA:
@@ -73,11 +75,12 @@ def _mapping_page_counts(
     ):
         raise ValueError("objects and index mapping identifiers differ")
 
+    index_offset = stream.tell()
     # Some modern repositories omit the index mapping footer.
     _skip_mapping_table(stream, index_header.mapping_entry_count, entry_size)
     if stream.tell() > fstat(stream.fileno()).st_size:
         raise ValueError("truncated WMI index mapping")
-    return objects_header.physical_page_count, index_header.physical_page_count
+    return (objects_header, objects_offset), (index_header, index_offset)
 
 
 class _IndexedCIM(cim.CIM):
@@ -121,7 +124,7 @@ def _open_repository(files: dict[str, BatchEntry], stack: ExitStack) -> cim.CIM:
     name = current[0]
     header, mapping = mappings[name]
     try:
-        object_pages, index_pages = _mapping_page_counts(mapping, header)
+        objects_table, index_table = _mapping_tables(mapping, header)
     except (EOFError, ValueError, cim.Error) as error:
         raise ValueError(
             f"invalid {name.upper()}: {error or 'truncated mapping'}"
@@ -131,13 +134,23 @@ def _open_repository(files: dict[str, BatchEntry], stack: ExitStack) -> cim.CIM:
             raise ValueError(f"missing {name.upper()}")
     objects = stack.enter_context(open(files["objects.data"].file, "rb"))
     index = stack.enter_context(open(files["index.btr"].file, "rb"))
-    for stream, pages, page_size, name in (
-        (objects, object_pages, DATA_PAGE_SIZE, "OBJECTS.DATA"),
-        (index, index_pages, INDEX_PAGE_SIZE, "INDEX.BTR"),
+    for stream, (table, offset), page_size, name in (
+        (objects, objects_table, DATA_PAGE_SIZE, "OBJECTS.DATA"),
+        (index, index_table, INDEX_PAGE_SIZE, "INDEX.BTR"),
     ):
-        size = fstat(stream.fileno()).st_size
-        if not pages or pages * page_size > size or size % page_size:
+        pages, partial = divmod(fstat(stream.fileno()).st_size, page_size)
+        if not pages or partial or not table.physical_page_count:
             raise ValueError(f"{name} size does not match the current mapping")
+        # A mapping can reserve trailing pages that were never written.
+        if pages < table.physical_page_count:
+            mapping.seek(offset)
+            for _ in range(table.mapping_entry_count):
+                entry = MappingEntry(c_cim.mapping_entry(mapping))
+                if entry.is_mapped and entry.page_number >= pages:
+                    raise ValueError(
+                        f"{name} is missing mapped page {entry.page_number} "
+                        f"(file contains {pages} pages)"
+                    )
     mapping.seek(0)
     return _IndexedCIM(index, objects, [mapping])
 

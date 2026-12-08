@@ -211,6 +211,39 @@ class TestWmiRepository(TestCase):
         self.assertEqual(row["properties"]["headers"], ["To", "Reply-To"])
         self.assertEqual(row["properties"]["defaults"], ["Cc", "From"])
 
+    def test_short_page_files_require_all_mapped_pages_to_exist(self):
+        def table(page):
+            header = pack("<6I", 0xABCD, 4, 4, 3, 2, 2)
+            entries = pack("<I20xI20x", page, 0xFFFFFFFF)
+            return header + entries + pack("<2I", 0, 0xDCBA)
+
+        for objects_page, index_page, missing in (
+            (0, 0, None),
+            (1, 0, "OBJECTS.DATA"),
+            (0, 1, "INDEX.BTR"),
+        ):
+            with self.subTest(objects_page=objects_page, index_page=index_page):
+                entries = self.repository("short")
+                entries.append(
+                    self.entry(
+                        "mapping3.map", table(objects_page) + table(index_page), "short"
+                    )
+                )
+                root = SimpleNamespace(name="root", classes=[], namespaces=[])
+                with patch(
+                    "dfir_ogre_plugin_windows.wmi_repository._IndexedCIM",
+                    return_value=SimpleNamespace(root=root),
+                ) as reader:
+                    report = self.parse(entries)
+                if missing:
+                    self.assertIn(
+                        f"{missing} is missing mapped page 1", report.last_error
+                    )
+                    reader.assert_not_called()
+                else:
+                    self.assertEqual(report.num_errors, 0, report.last_error)
+                    reader.assert_called_once()
+
     def test_wmi_missing_index_or_mixed_mapping_fails_explicitly(self):
         missing_index = self.repository("missing")
         mixed = self.repository("mixed")
