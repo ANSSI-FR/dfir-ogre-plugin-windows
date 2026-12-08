@@ -137,22 +137,6 @@ duplicate IDs, SID decoding, and cleanup after parsing/close failures.
 every truncation of a literal stream, declared-size mismatches, maximum
 back-reference distance, native match-length limits and all 7-bit values.
 
-## Installed application integration
-
-The sibling `dfir-ogre` repository contains
-`test/test_srum_cli_integration.py`. After installing non-editable application,
-common and Windows-plugin wheels in the active environment, run from that repo:
-
-```sh
-DFIR_OGRE_RUN_SRUM_INTEGRATION=1 python -m unittest test.test_srum_cli_integration -v
-```
-
-This starts the installed console entry point in an isolated interpreter and
-temporary working directory. It verifies the exact file set, all provider row
-counts, selected application/network values, metadata and absence of worker
-errors. Default discovery explicitly skips this cross-repository check; when
-opted in, missing prerequisites fail instead of silently skipping.
-
 ## Performance
 
 On this Linux workspace, Python 3.10, a release build of common, and the
