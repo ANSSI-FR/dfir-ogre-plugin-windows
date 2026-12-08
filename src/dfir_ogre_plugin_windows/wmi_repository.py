@@ -18,7 +18,8 @@ from dfir_ogre_common import (
 )
 from dissect.cim import cim
 from dissect.cim.c_cim import CIM_TYPES, DATA_PAGE_SIZE, INDEX_PAGE_SIZE, CimType, c_cim
-from dissect.cim.classes import ClassInstanceProperty
+from dissect.cim.classes import ClassDefinition, ClassInstanceProperty
+from dissect.cim.index import Key
 from dissect.cim.utils import is_xp_mapping
 
 from .common import value
@@ -79,6 +80,14 @@ def _mapping_page_counts(
     return objects_header.physical_page_count, index_header.physical_page_count
 
 
+class _IndexedCIM(cim.CIM):
+    def get_class_definition(self, key: Key) -> ClassDefinition:
+        # Enumerating classes already yields the object's physical reference.
+        if key.is_data_reference:
+            return ClassDefinition(self, self.objects.get(key))
+        return super().get_class_definition(key)
+
+
 def _open_repository(files: dict[str, BatchEntry], stack: ExitStack) -> cim.CIM:
     mappings = {}
     for name, entry in files.items():
@@ -130,7 +139,7 @@ def _open_repository(files: dict[str, BatchEntry], stack: ExitStack) -> cim.CIM:
         if not pages or pages * page_size > size or size % page_size:
             raise ValueError(f"{name} size does not match the current mapping")
     mapping.seek(0)
-    return cim.CIM(index, objects, [mapping])
+    return _IndexedCIM(index, objects, [mapping])
 
 
 def _namespace_classes(namespace: cim.Namespace) -> Iterator[tuple[str, cim.Class]]:

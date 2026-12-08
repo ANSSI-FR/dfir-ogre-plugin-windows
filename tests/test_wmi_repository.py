@@ -118,7 +118,9 @@ class TestWmiRepository(TestCase):
         entries = self.repository("current") + self.repository("previous", 5)
         # A retired mapping with only its header must not hide current records.
         entries.append(self.entry("mapping3.map", self.mapping(1)[:24], "current"))
-        with patch("dissect.cim.cim.CIM", side_effect=read_cim):
+        with patch(
+            "dfir_ogre_plugin_windows.wmi_repository._IndexedCIM", side_effect=read_cim
+        ):
             report = self.parse(entries)
 
         self.assertEqual(report.num_errors, 0, report.last_error)
@@ -199,7 +201,10 @@ class TestWmiRepository(TestCase):
             instances=[SimpleNamespace(key={}, properties=properties)],
         )
         namespace = SimpleNamespace(name="root", namespaces=[], classes=[consumer])
-        with patch("dissect.cim.cim.CIM", return_value=SimpleNamespace(root=namespace)):
+        with patch(
+            "dfir_ogre_plugin_windows.wmi_repository._IndexedCIM",
+            return_value=SimpleNamespace(root=namespace),
+        ):
             report = self.parse(self.repository("current"))
         self.assertEqual(report.num_errors, 0, report.last_error)
         (row,) = self.rows("wmi_repository_object")
