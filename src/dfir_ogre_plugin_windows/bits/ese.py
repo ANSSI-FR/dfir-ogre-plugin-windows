@@ -49,7 +49,9 @@ def _read_id(record: pyesedb.record, column: int) -> str:
 def _read_blob(record: pyesedb.record, column: int) -> bytes:
     if record.is_long_value(column):
         value = record.get_value_data_as_long_value(column)
-        data = value.get_data() if value is not None else None
+        if value is None:
+            raise ValueError("referenced long value is unavailable")
+        data = value.get_data()
     else:
         data = record.get_value_data(column)
     if not data:
@@ -83,7 +85,7 @@ def _table_rows(
         try:
             blob = _read_blob(record, blob_column)
         except _ESE_READ_ERRORS as error:
-            on_read_error(f"{table_name} row {row_id}: {error}")
+            on_read_error(f"{table_name} row {row_id} cannot read Blob: {error}")
             blob = None
         yield row_id, blob
 
@@ -96,14 +98,14 @@ def iter_ese_jobs(
     on_orphan_file: Callable[[BitsFile], None] | None = None,
 ) -> Iterator[BitsJob]:
     def on_read_error(detail: str) -> None:
-        diagnostic = "recovery_required: " if state == "dirty_shutdown" else ""
-        on_error(f"{diagnostic}BITS ESE {detail}")
+        on_error(f"BITS ESE {detail} (database state: {state})")
 
     database = pyesedb.file()
     try:
         database.open(path, "r")
     except _ESE_READ_ERRORS as error:
-        on_read_error(f"open failed: {error}")
+        diagnostic = "recovery_required: " if state == "dirty_shutdown" else ""
+        on_error(f"{diagnostic}BITS ESE open failed (database state: {state}): {error}")
         return
 
     try:

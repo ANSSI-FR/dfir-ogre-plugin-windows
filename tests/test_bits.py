@@ -119,6 +119,25 @@ class TestBitsRecords(TestCase):
 
 
 class TestBitsQueue(TestCase):
+    def test_zeroed_legacy_header_identifies_the_archive_member(self):
+        from dfir_ogre_plugin_windows import BitsQueue
+
+        with TemporaryDirectory() as temporary:
+            source = Path(temporary, "sample.data")
+            source.write_bytes(bytes(56) + b"unidentified data")
+            metadata = Metadata("test")
+            metadata.archive_filename = "BITS_QMGR/qmgr0.dat_{snapshot}.data"
+            report = BitsQueue().parse(
+                str(source),
+                str(Path(CONF_FOLDER, "bits.xml")),
+                RunConfiguration([OutputConfiguration("raw", temporary)]),
+                metadata,
+            )
+
+        self.assertEqual(report.num_errors, 1)
+        self.assertIn(metadata.archive_filename, report.last_error)
+        self.assertIn("zero-filled header", report.last_error)
+
     def test_legacy_job_and_file_outputs_share_id_and_keep_unsigned_counts(self):
         from dfir_ogre_plugin_windows import BitsQueue
 
