@@ -131,10 +131,12 @@ def _read_log(
     output: Output,
     report: RunReport,
     *,
+    evidence: str,
     local_timezone: tzinfo | None,
     iis: bool,
 ) -> None:
     columns = []
+    found_schema = False
     fields = _IIS_FIELDS if iis else _FIREWALL_FIELDS
     time_formats = {"utc": timezone.utc, "gmt": timezone.utc, "local": local_timezone}
     source_timezone = timezone.utc if iis else local_timezone
@@ -150,6 +152,7 @@ def _read_log(
                 case "#fields":
                     columns = [(name, name.casefold()) for name in value.split()]
                     if columns and len({name for _, name in columns}) == len(columns):
+                        found_schema = True
                         continue
                     columns = []
                 case "#time format" if not iis:
@@ -165,7 +168,11 @@ def _read_log(
             continue
         bad_lines += 1
         first_bad_line = first_bad_line or line_number
-    if bad_lines:
+    if not iis and not found_schema:
+        report.add_error(
+            f"Windows Firewall log {evidence!r} has no valid #Fields schema"
+        )
+    elif bad_lines:
         report.add_error(
             f"Skipped {bad_lines} malformed W3C line(s), first at line {first_bad_line}"
         )
@@ -203,6 +210,9 @@ def _parse_w3c(
                         log,
                         output,
                         report,
+                        evidence=metadata.archive_filename
+                        or metadata.original_filename
+                        or input_file,
                         local_timezone=local_timezone,
                         iis=iis,
                     )
