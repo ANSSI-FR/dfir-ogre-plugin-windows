@@ -235,5 +235,7 @@ class ScheduledTaskFileBatched(OgreBatchedPlugin):
                 finally:
                     report.add_output_report(output.get_report())
             except Exception as error:
+                if entry.metadata.vss:
+                    source_name = f"{source_name} (snapshot {entry.metadata.vss})"
                 report.add_error(f"ScheduledTaskFile {source_name}: {error}")
         return report
