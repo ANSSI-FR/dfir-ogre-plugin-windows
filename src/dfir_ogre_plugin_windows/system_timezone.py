@@ -216,7 +216,9 @@ def windows_timezone_to_iana(windows_name: str | None) -> ZoneInfo | None:
 
 
 def registry_value_data(registry: Registry, path: str, name: str):
-    keys = registry.glob_keys(path)
+    keys, errors = registry.glob_keys(path)
+    for error in errors:
+        logger.warning("%s", error)
     if not keys:
         return None
     registry_value = keys[-1].value(name)

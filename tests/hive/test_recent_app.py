@@ -27,7 +27,7 @@ def registry_key(name: str, path: str, values: dict, children=None):
     key.path = path
     key.mtime = datetime(2025, 1, 1, tzinfo=timezone.utc)
     key.value_data.side_effect = values.get
-    key.sub_keys.return_value = children or []
+    key.sub_keys.return_value = (children or [], [])
 
     security = Record()
     security.add("owner_sid", Value.String("S-1-5-21-test"))

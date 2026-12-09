@@ -88,7 +88,9 @@ class RegShellBag(OgreBatchedPlugin):
 
         with Output(entry.run_config, plugin_config, entry.metadata) as output:
             for path in paths:
-                for key in reg.glob_keys(path):
+                keys, errors = reg.glob_keys(path)
+                report.add_errors(errors)
+                for key in keys:
                     try:
                         item = self.build_shell_tree(key, report, timezone_info)
                         if item:

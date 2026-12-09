@@ -65,9 +65,12 @@ class RegAmCacheFile(OgrePlugin):
     ):
         for path in paths:
             try:
-                keys = reg.glob_keys(path)
+                keys, errors = reg.glob_keys(path)
+                report.add_errors(errors)
                 for key in keys:
-                    for sub_key in key.sub_keys():
+                    subkeys, errors = key.sub_keys()
+                    report.add_errors(errors)
+                    for sub_key in subkeys:
                         self.parse_key(key.name, sub_key, output, report)
             except Exception as e:
                 report.add_error(f"{e}")

@@ -48,7 +48,8 @@ class RegServicesControlSet(OgrePlugin):
 
         with Output(run_config, plugin_config, metadata) as output:
             try:
-                keys = reg.glob_keys("\\HKLM\\System\\*ControlSet*\\Services\\*")
+                keys, errors = reg.glob_keys("\\HKLM\\System\\*ControlSet*\\Services\\*")
+                report.add_errors(errors)
                 for key in keys:
                     self.parse_control_set_keys(key, output, report)
             except Exception as e:

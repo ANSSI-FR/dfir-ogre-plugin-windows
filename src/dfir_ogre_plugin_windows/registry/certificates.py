@@ -100,7 +100,8 @@ class RegUserCertificates(OgrePlugin):
 def parse_path(reg: Registry, paths: List[str], output: Output, report: RunReport):
     for path in paths:
         try:
-            keys = reg.glob_keys(path)
+            keys, errors = reg.glob_keys(path)
+            report.add_errors(errors)
             for key in keys:
                 parse_key(key, output, report)
         except Exception as e:

@@ -80,10 +80,10 @@ class TestAutoruns(TestCase):
             def glob_keys(self, path):
                 self.queries.append(path)
                 if path == notify_query:
-                    return [parent_key]
+                    return [parent_key], []
                 if path == notify_query + "\\*":
-                    return [package_key, missing_dll_key]
-                return []
+                    return [package_key, missing_dll_key], []
+                return [], []
 
         registry = RegistryWithNotify()
         plugin_file = os.path.join(CONF_FOLDER, config_name)

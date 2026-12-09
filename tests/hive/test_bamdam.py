@@ -25,9 +25,10 @@ class BamDam(TestCase):
             os.path.join(DATA_FOLDER, "hive", "SYSTEM_2.dat"),
             r"\HKLM\System",
         )
-        keys = registry.glob_keys(
+        keys, errors = registry.glob_keys(
             r"\HKLM\System\*ControlSet*\Services\bam\UserSettings\*"
         )
+        self.assertEqual(errors, [])
         key = next(key for key in keys if len(key.values()) > 2)
 
         native_unpack = struct.unpack

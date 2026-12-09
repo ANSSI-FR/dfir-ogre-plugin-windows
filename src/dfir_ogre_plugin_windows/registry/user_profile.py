@@ -22,12 +22,14 @@ from dfir_ogre_plugin_windows.common import value
 logger = logging.getLogger(__name__)
 
 
-def _get_hidden_users(reg: Registry) -> Dict[str, bool]:
+def _get_hidden_users(reg: Registry, report: RunReport) -> Dict[str, bool]:
     hidden_users: Dict[str, bool] = {}
-    for reg_key in reg.glob_keys(
+    keys, errors = reg.glob_keys(
         "HKLM\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon"
         "\\SpecialAccounts\\UserList"
-    ):
+    )
+    report.add_errors(errors)
+    for reg_key in keys:
         for user_visibility in reg_key.values():
             hidden_users[user_visibility.name().casefold()] = (
                 user_visibility.data() == 0
@@ -58,13 +60,14 @@ class RegUserProfile(OgrePlugin):
             report.add_error(f"{e}")
             return report
 
-        hidden_users = _get_hidden_users(reg)
+        hidden_users = _get_hidden_users(reg, report)
 
         with Output(run_config, plugin_config, metadata) as output:
             try:
-                keys = reg.glob_keys(
+                keys, errors = reg.glob_keys(
                     "\\HKLM\\Software\\Microsoft\\Windows NT\\CurrentVersion\\ProfileList\\*"
                 )
+                report.add_errors(errors)
                 for key in keys:
                     self.parse_key(key, hidden_users, output, report)
             except Exception as e:

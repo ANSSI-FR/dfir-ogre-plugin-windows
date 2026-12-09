@@ -85,11 +85,12 @@ class RegAutorunsSystem(OgrePlugin):
             try:
                 for persistence_type, paths in SYSTEM_KEYS.items():
                     for (path, target_values) in paths:
-                        keys = reg.glob_keys(path)
+                        keys, errors = reg.glob_keys(path)
+                        report.add_errors(errors)
                         for key in keys:
                             parse_key(key, persistence_type,target_values,output)
 
-                parse_winsock_parameters(reg, output)
+                parse_winsock_parameters(reg, output, report)
             except Exception as e:
                 report.add_error(f"{e}")
             report.add_output_report(output.get_report())
@@ -163,7 +164,8 @@ class RegAutorunsSoftware(OgrePlugin):
             try:
                 for persistence_type, paths in SOFTWARE_KEYS.items():
                     for (path, target_values) in paths:
-                        keys = reg.glob_keys(path)
+                        keys, errors = reg.glob_keys(path)
+                        report.add_errors(errors)
                         for key in keys:
                             parse_key(key, persistence_type,target_values,output)
 
@@ -171,7 +173,7 @@ class RegAutorunsSoftware(OgrePlugin):
                     '\\HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Group Policy\\Scripts\\Startup\\*',
                     '\\HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Group Policy\\Scripts\\Shutdown\\*',
                 ]
-                parse_startup_scripts(startup_keys,reg, output)
+                parse_startup_scripts(startup_keys,reg, output, report)
 
             except Exception as e:
                 report.add_error(f"{e}")
@@ -242,7 +244,8 @@ class RegAutorunsUser(OgrePlugin):
             try:
                 for persistence_type, paths in USER_KEYS.items():
                     for (path, target_values) in paths:
-                        keys = reg.glob_keys(path)
+                        keys, errors = reg.glob_keys(path)
+                        report.add_errors(errors)
                         for key in keys:
                             parse_key(key, persistence_type,target_values,output)
 
@@ -250,7 +253,7 @@ class RegAutorunsUser(OgrePlugin):
                     '\\HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Group Policy\\Scripts\\Logon\\*',
                     '\\HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Group Policy\\Scripts\\Logoff\\*',
                 ]
-                parse_startup_scripts(startup_keys,reg, output)
+                parse_startup_scripts(startup_keys,reg, output, report)
             except Exception as e:
                 report.add_error(f"{e}")
             report.add_output_report(output.get_report())
@@ -295,13 +298,17 @@ def parse_key(
     output.write(record)
 
 
-def parse_startup_scripts(keys: List[str], registry: Registry, output: Output):
+def parse_startup_scripts(keys: List[str], registry: Registry, output: Output, report: RunReport):
         persistence_type = 'Startup Scripts'
         for key in keys:
-            for policy_key in registry.glob_keys(key):
+            policy_keys, errors = registry.glob_keys(key)
+            report.add_errors(errors)
+            for policy_key in policy_keys:
                 script_path = policy_key.value_data('FileSysPath')
                 policy_name = policy_key.value('GPOName')
-                for script_key in policy_key.sub_keys():
+                script_keys, errors = policy_key.sub_keys()
+                report.add_errors(errors)
+                for script_key in script_keys:
                     script_file = script_key.value_data('Script')
                     if not script_file:
                         continue
@@ -335,11 +342,13 @@ def parse_startup_scripts(keys: List[str], registry: Registry, output: Output):
 
                     output.write(record)
 
-def parse_winsock_parameters(registry: Registry, output: Output):
+def parse_winsock_parameters(registry: Registry, output: Output, report: RunReport):
         persistence_type = 'Winsock2 Parameters'
 
         key_path = '\\HKLM\\SYSTEM\\*ControlSet*\\Services\\WinSock2\\Parameters\\NameSpace_Catalog5\\*\\*'
-        for key in registry.glob_keys(key_path):
+        keys, errors = registry.glob_keys(key_path)
+        report.add_errors(errors)
+        for key in keys:
 
             value_array: List[Value]= []  # pyright: ignore[reportRedeclaration]
             display_string = key.value_data('DisplayString')
@@ -363,7 +372,9 @@ def parse_winsock_parameters(registry: Registry, output: Output):
             output.write(record)
 
         key_path = '\\HKLM\\SYSTEM\\*ControlSet*\\Services\\WinSock2\\Parameters\\Protocol_Catalog9\\*\\*'
-        for key in registry.glob_keys(key_path):
+        keys, errors = registry.glob_keys(key_path)
+        report.add_errors(errors)
+        for key in keys:
 
             value_array: List[Value]= []
             catalog_item = key.value_data('PackedCatalogItem')

@@ -44,9 +44,10 @@ class RegNetworkConfig(OgrePlugin):
 
         with Output(run_config, plugin_config, metadata) as output:
             try:
-                keys = reg.glob_keys(
+                keys, errors = reg.glob_keys(
                     "\\HKLM\\System\\ControlSet*\\Services\\Tcpip\\Parameters\\Interfaces\\*"
                 )
+                report.add_errors(errors)
                 for key in keys:
                     self.parse_key(key, output, report)
             except Exception as e:

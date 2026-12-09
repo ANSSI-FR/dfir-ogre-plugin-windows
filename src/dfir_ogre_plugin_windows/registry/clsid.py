@@ -44,7 +44,8 @@ class RegClsIdIUser(OgrePlugin):
 
         with Output(run_config, plugin_config, metadata) as output:
             try:
-                keys = reg.glob_keys("\\HKCR\\CLSID\\*")
+                keys, errors = reg.glob_keys("\\HKCR\\CLSID\\*")
+                report.add_errors(errors)
                 for key in keys:
                     parse_clsid(key, output, report)
             except Exception as e:
@@ -80,7 +81,8 @@ class RegClsIdSoftware(OgrePlugin):
 
         with Output(run_config, plugin_config, metadata) as output:
             try:
-                keys = reg.glob_keys("\\HKLM\\Software\\Classes\\CLSID\\*")
+                keys, errors = reg.glob_keys("\\HKLM\\Software\\Classes\\CLSID\\*")
+                report.add_errors(errors)
                 for key in keys:
                     # print(key.to_record().to_string())
                     parse_clsid(key, output, report)

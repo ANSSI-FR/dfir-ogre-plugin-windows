@@ -401,7 +401,10 @@ class SetupApiLog(OgrePlugin):
             if system_hive:
                 try:
                     hive = Registry.load(system_hive, r"\HKLM\SYSTEM")
-                    return hive.glob_keys(r"\HKLM\SYSTEM\*ControlSet*\Enum\USB")
+                    keys, errors = hive.glob_keys(r"\HKLM\SYSTEM\*ControlSet*\Enum\USB")
+                    for error in errors:
+                        report.add_error(f"{system_hive_source or system_hive}: {error}")
+                    return keys
                 except Exception as error:
                     report.add_error(f"{system_hive_source or system_hive}: {error}")
             return []

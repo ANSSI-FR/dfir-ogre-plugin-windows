@@ -59,7 +59,7 @@ class AppCompatCache(TestCase):
         registry = Mock()
         xp_key = Mock()
         later_key = Mock()
-        registry.glob_keys.side_effect = ([xp_key], [later_key])
+        registry.glob_keys.side_effect = (([xp_key], []), ([later_key], []))
         report = RunReport()
 
         keys = list(parser.cache_keys(registry, report))
@@ -105,7 +105,10 @@ class AppCompatCache(TestCase):
         parser = RegAppCompatCache()
         registry = Mock()
         later_key = Mock()
-        registry.glob_keys.side_effect = (RuntimeError("XP traversal failed"), [later_key])
+        registry.glob_keys.side_effect = (
+            RuntimeError("XP traversal failed"),
+            ([later_key], []),
+        )
         report = RunReport()
 
         with self.assertLogs(

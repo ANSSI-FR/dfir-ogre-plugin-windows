@@ -56,7 +56,8 @@ class RegBamDam(OgrePlugin):
         with Output(run_config, plugin_config, metadata) as output:
             for bam_dam in KEY_LIST:
                 try:
-                    keys = reg.glob_keys(bam_dam)
+                    keys, errors = reg.glob_keys(bam_dam)
+                    report.add_errors(errors)
                     for key in keys:
                         self.parse_key(key, output, report)
                 except Exception as e:

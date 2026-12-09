@@ -48,9 +48,10 @@ class RegUserAssist(OgrePlugin):
 
         with Output(run_config, plugin_config, metadata) as output:
             try:
-                keys = reg.glob_keys(
+                keys, errors = reg.glob_keys(
                     "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\UserAssist\\*"
                 )
+                report.add_errors(errors)
                 self.parse_keys(output, keys, report)
 
             except Exception as e:
@@ -63,7 +64,9 @@ class RegUserAssist(OgrePlugin):
     def parse_keys(self, output: Output, keys: List[RegKey], report: RunReport):
         for key in keys:
             try:
-                for subkey in key.sub_keys():
+                subkeys, errors = key.sub_keys()
+                report.add_errors(errors)
+                for subkey in subkeys:
                     if subkey.name == "Count":
                         for value in subkey.values():
                             name = value.name()

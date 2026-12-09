@@ -45,7 +45,7 @@ class TestScheduledTask(TestCase):
             for values in task_values
         ]
         cache = SimpleNamespace(
-            sub_key=lambda _name: SimpleNamespace(sub_keys=lambda: tasks),
+            sub_key=lambda _name: SimpleNamespace(sub_keys=lambda: (tasks, [])),
             sub_path=lambda _path: None,
         )
         rows = []

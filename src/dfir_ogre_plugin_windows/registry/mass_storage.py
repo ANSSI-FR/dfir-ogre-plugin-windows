@@ -82,7 +82,7 @@ class RegMassStorageSystem(OgrePlugin):
                 input_file, metadata, system_hive, system_hive_source, report
             )
         elif name in ("software", "software.dat"):
-            records = readyboost_records(input_file)
+            records = readyboost_records(input_file, report)
         else:
             # The original standalone parser accepts arbitrarily named SYSTEM hives.
             records = self.system_records(input_file, report)
@@ -113,7 +113,8 @@ class RegMassStorageSystem(OgrePlugin):
         self, reg: Registry, device_dict: "DeviceDictionary", report: RunReport
     ):
         try:
-            keys = reg.glob_keys("\\HKLM\\SYSTEM\\*ControlSet*\\Enum\\USBSTOR\\*")
+            keys, errors = reg.glob_keys("\\HKLM\\SYSTEM\\*ControlSet*\\Enum\\USBSTOR\\*")
+            report.add_errors(errors)
 
             for key in keys:
                 try:
@@ -132,7 +133,9 @@ class RegMassStorageSystem(OgrePlugin):
         if not match:
             raise Exception(f"Invalid ClassId {key.name}")
 
-        for instance in key.sub_keys():
+        instances, errors = key.sub_keys()
+        report.add_errors(errors)
+        for instance in instances:
             try:
                 device = UsbDevice(controlset)
                 device.class_id = match.group("classid")
@@ -195,7 +198,8 @@ class RegMassStorageSystem(OgrePlugin):
 
         for key_path in key_paths:
             try:
-                keys = reg.glob_keys(key_path)
+                keys, errors = reg.glob_keys(key_path)
+                report.add_errors(errors)
 
                 for key in keys:
                     try:
@@ -251,7 +255,7 @@ class RegMassStorageSystem(OgrePlugin):
         self, reg: Registry, device_dict: "DeviceDictionary", report: RunReport
     ):
         try:
-            for key, instances in iter_usb_storage(reg):
+            for key, instances in iter_usb_storage(reg, report):
                 try:
                     self.parse_usb_key(key, instances, device_dict)
                 except Exception as e:
@@ -326,7 +330,8 @@ class RegMassStorageSystem(OgrePlugin):
         self, reg: Registry, device_dict: "DeviceDictionary", report: RunReport
     ):
         try:
-            keys = reg.glob_keys("\\HKLM\\SYSTEM\\MountedDevices")
+            keys, errors = reg.glob_keys("\\HKLM\\SYSTEM\\MountedDevices")
+            report.add_errors(errors)
 
             for key in keys:
                 try:
@@ -404,16 +409,15 @@ def is_usb_storage_instance(instance: RegKey) -> bool:
     )
 
 
-def iter_usb_storage(registry: Registry) -> Iterator[tuple[RegKey, Iterator[RegKey]]]:
-    for key in registry.glob_keys(r"\HKLM\SYSTEM\*ControlSet*\Enum\USB\VID*"):
-        yield (
-            key,
-            (
-                instance
-                for instance in key.sub_keys()
-                if is_usb_storage_instance(instance)
-            ),
-        )
+def iter_usb_storage(
+    registry: Registry, report: RunReport
+) -> Iterator[tuple[RegKey, Iterator[RegKey]]]:
+    keys, errors = registry.glob_keys(r"\HKLM\SYSTEM\*ControlSet*\Enum\USB\VID*")
+    report.add_errors(errors)
+    for key in keys:
+        instances, errors = key.sub_keys()
+        report.add_errors(errors)
+        yield key, (instance for instance in instances if is_usb_storage_instance(instance))
 
 
 def usbstor_instance_id(class_id: str | None, instance_id: str | None) -> str | None:
@@ -734,7 +738,9 @@ def mounted_volume_devices(
     if system_hive:
         try:
             system = Registry.load(system_hive, r"\HKLM\SYSTEM")
-            for mounted in system.glob_keys(r"\HKLM\SYSTEM\MountedDevices"):
+            mounted_keys, errors = system.glob_keys(r"\HKLM\SYSTEM\MountedDevices")
+            report.add_errors(errors)
+            for mounted in mounted_keys:
                 for device in iter_mounted_devices(mounted, report):
                     instance = usbstor_instance_id(device.class_id, device.instance_id)
                     if device.volume_guid and instance:
@@ -761,8 +767,12 @@ def mount_point_records(
     profile = str(PureWindowsPath(original).parent) if original else None
     if profile == ".":
         profile = None
-    for base in reg.glob_keys(_MOUNT_POINTS):
-        for key in base.sub_keys():
+    bases, errors = reg.glob_keys(_MOUNT_POINTS)
+    report.add_errors(errors)
+    for base in bases:
+        keys, errors = base.sub_keys()
+        report.add_errors(errors)
+        for key in keys:
             try:
                 guid = "{" + str(UUID(key.name)) + "}"
             except ValueError:
@@ -795,10 +805,14 @@ def mount_point_records(
             yield record_from_fields(fields)
 
 
-def readyboost_records(path: str) -> Iterator[Record]:
+def readyboost_records(path: str, report: RunReport) -> Iterator[Record]:
     reg = Registry.load(path, r"\HKLM\SOFTWARE")
-    for base in reg.glob_keys(_READYBOOST):
-        for key in base.sub_keys():
+    bases, errors = reg.glob_keys(_READYBOOST)
+    report.add_errors(errors)
+    for base in bases:
+        keys, errors = base.sub_keys()
+        report.add_errors(errors)
+        for key in keys:
             if not key.name.startswith(_READYBOOST_PREFIX):
                 continue
             match = USBSTOR_INTERFACE.match(key.name, len(_READYBOOST_PREFIX))

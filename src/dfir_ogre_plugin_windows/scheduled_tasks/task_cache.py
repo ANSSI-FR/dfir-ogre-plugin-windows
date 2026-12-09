@@ -138,7 +138,8 @@ class RegScheduledTask(OgreBatchedPlugin):
         ) as output:
             try:
                 for key_path in key_paths:
-                    keys = reg.glob_keys(key_path)
+                    keys, errors = reg.glob_keys(key_path)
+                    report.add_errors(errors)
 
                     for key in keys:
                         self.parse_key(output, key, report, timezone_info)
@@ -160,7 +161,9 @@ class RegScheduledTask(OgreBatchedPlugin):
         if not tasks:
             return
 
-        for task in tasks.sub_keys():
+        children, errors = tasks.sub_keys()
+        report.add_errors(errors)
+        for task in children:
             path_tree = task.value_data("Path")
             if path_tree:
                 tree = task_cache_key.sub_path("Tree" + path_tree)

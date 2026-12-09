@@ -67,9 +67,11 @@ class RegShimDb(OgrePlugin):
         run_report: RunReport,
         output: Output,
     ):
-        for key in reg.glob_keys(
+        keys, errors = reg.glob_keys(
             "HKLM\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\InstalledSDB\\*"
-        ):
+        )
+        run_report.add_errors(errors)
+        for key in keys:
             try:
                 guid = uuid.UUID(key.name)
 
@@ -117,9 +119,11 @@ class RegShimDb(OgrePlugin):
         reg: Registry,
         run_report: RunReport,
     ):
-        for key in reg.glob_keys(
+        keys, errors = reg.glob_keys(
             "HKLM\\Software\\Microsoft\\Windows NT\\CurrentVersion\\AppCompatFlags\\Custom\\*"
-        ):
+        )
+        run_report.add_errors(errors)
+        for key in keys:
             for value in key.values():
                 try:
                     guid = uuid.UUID(value.name().split(".")[0])

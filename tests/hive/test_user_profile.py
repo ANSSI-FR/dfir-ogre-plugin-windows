@@ -36,7 +36,7 @@ class UserProfile(TestCase):
         class RegistryWithUserList:
             def glob_keys(self, path):
                 if path == user_list_path:
-                    return [user_list_key]
+                    return [user_list_key], []
                 return real_registry.glob_keys(path)
 
         base_output_name = "user_profile_hidden_states"

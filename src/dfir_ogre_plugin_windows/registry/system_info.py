@@ -154,35 +154,53 @@ class RegSystemInfo(OgreBatchedPlugin):
             record.add("wu_last_install", value(wu_last_install))
 
         # Check if EMET is installed
-        if reg.software.glob_keys('\\HKLM\\SOFTWARE\\Microsoft\\EMET'):
+        emet_keys, errors = reg.software.glob_keys(r'\HKLM\SOFTWARE\Microsoft\EMET')
+        report.add_errors(errors)
+        if emet_keys:
             record.add("has_emet", value(True))
-        else:
+        elif not errors:
             record.add("has_emet", value(False))
 
         # Check if Application Whitelisting is enabled
-        if reg.software.glob_keys('\\HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\SrpV2'):
-            record.add("app_whitelisting", value("AppLocker"))
+        app_locker_keys, errors = reg.software.glob_keys(
+            r'\HKLM\SOFTWARE\Policies\Microsoft\Windows\SrpV2'
+        )
+        report.add_errors(errors)
+        if app_locker_keys:
+            policy = "AppLocker"
         else:
-            val = None
-            for key in reg.software.glob_keys('\\HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\safer\\codeidentifiers'):
-                if key.sub_keys():
-                    val = 'SRP'
+            policy = None
+            srp_keys, errors = reg.software.glob_keys(
+                r'\HKLM\SOFTWARE\Policies\Microsoft\Windows\safer\codeidentifiers'
+            )
+            report.add_errors(errors)
+            for key in srp_keys:
+                children, errors = key.sub_keys()
+                report.add_errors(errors)
+                if children:
+                    policy = "SRP"
                     break
-            record.add("app_whitelisting", value(val))
+        record.add("app_whitelisting", value(policy))
         #interfaces
         guids:Set[str]=set()
-        interfaces_old = reg.system.glob_keys('\\HKLM\\SYSTEM\\'+current_control_set+'\\Control\\Network\\{4D36E972-E325-11CE-BFC1-08002BE10318}')
+        interfaces_old, errors = reg.system.glob_keys('\\HKLM\\SYSTEM\\'+current_control_set+'\\Control\\Network\\{4D36E972-E325-11CE-BFC1-08002BE10318}')
+        report.add_errors(errors)
         for interface_old in interfaces_old:
-            for i in interface_old.sub_keys():
+            children, errors = interface_old.sub_keys()
+            report.add_errors(errors)
+            for i in children:
                 if i.name not in ['Descriptions']:
                     guids.add(i.name.lower())
 
         # group membership
-        add_group_membership(reg.software, record)
+        add_group_membership(reg.software, record, report)
         #starting with W7
-        interfaces_old = reg.system.glob_keys('\\HKLM\\SYSTEM\\'+current_control_set+'\\Control\\NetworkSetup2\\Interfaces')
+        interfaces_old, errors = reg.system.glob_keys('\\HKLM\\SYSTEM\\'+current_control_set+'\\Control\\NetworkSetup2\\Interfaces')
+        report.add_errors(errors)
         for interface_old in interfaces_old:
-            for i in interface_old.sub_keys():
+            children, errors = interface_old.sub_keys()
+            report.add_errors(errors)
+            for i in children:
                 guids.add(i.name.lower())
 
         interfaces: List[Value] = []
@@ -192,7 +210,8 @@ class RegSystemInfo(OgreBatchedPlugin):
 
             name = get_data(reg.system,'\\HKLM\\SYSTEM\\'+current_control_set+'\\Control\\Network\\{4D36E972-E325-11CE-BFC1-08002BE10318}\\'+guid.upper()+'\\Connection', "Name")
 
-            net_keys = reg.system.glob_keys('\\HKLM\\SYSTEM\\'+current_control_set+'\\Control\\NetworkSetup2\\Interfaces\\'+guid.upper()+'\\Kernel')
+            net_keys, errors = reg.system.glob_keys('\\HKLM\\SYSTEM\\'+current_control_set+'\\Control\\NetworkSetup2\\Interfaces\\'+guid.upper()+'\\Kernel')
+            report.add_errors(errors)
             if net_keys:
                 net_key = net_keys.pop()
                 if not name:
@@ -204,7 +223,8 @@ class RegSystemInfo(OgreBatchedPlugin):
 
             interface.add("name", value(name))
 
-            ipv4_keys = reg.system.glob_keys('\\HKLM\\SYSTEM\\'+current_control_set+'\\Services\\Tcpip\\Parameters\\Interfaces\\'+guid)
+            ipv4_keys, errors = reg.system.glob_keys('\\HKLM\\SYSTEM\\'+current_control_set+'\\Services\\Tcpip\\Parameters\\Interfaces\\'+guid)
+            report.add_errors(errors)
             if ipv4_keys:
                 tcpip_key = ipv4_keys.pop()
                 interface.add("ipv4", value(tcpip_key.value_data("IPAddress")))
@@ -212,7 +232,8 @@ class RegSystemInfo(OgreBatchedPlugin):
                 interface.add("dhcp_ipv4", value(tcpip_key.value_data("DhcpIPAddress")))
                 interface.add("dhcp_ipv4_server", value(tcpip_key.value_data("DhcpServer")))
 
-            ipv6_keys = reg.system.glob_keys('\\HKLM\\SYSTEM\\'+current_control_set+'\\Services\\Tcpip6\\Parameters\\Interfaces\\'+guid)
+            ipv6_keys, errors = reg.system.glob_keys('\\HKLM\\SYSTEM\\'+current_control_set+'\\Services\\Tcpip6\\Parameters\\Interfaces\\'+guid)
+            report.add_errors(errors)
             if ipv6_keys:
                 tcpip_key = ipv6_keys.pop()
                 interface.add("ipv6", value(tcpip_key.value_data("IPAddress")))
@@ -224,7 +245,7 @@ class RegSystemInfo(OgreBatchedPlugin):
         record.add("interfaces", Value.Array(interfaces))
         output.write(record)
 
-def add_group_membership(reg: Registry, record: Record):
+def add_group_membership(reg: Registry, record: Record, report: RunReport):
     re_sid = re.compile(r'^S-1-5-21-(?:\d+-){3}(?P<rid>\d+)$')
     groups = dict(
         is_dc=False,
@@ -232,7 +253,12 @@ def add_group_membership(reg: Registry, record: Record):
         is_ias=False,
     )
      # Get computer group membership (does not look for the primaryGroupId, so might be wrong)
-    groups_list = reg.glob_keys('\\HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Group Policy\\GroupMembership')
+    groups_list, errors = reg.glob_keys(
+        r'\HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Group Policy\GroupMembership'
+    )
+    report.add_errors(errors)
+    if errors and not groups_list:
+        return
     if groups_list:
         group = groups_list.pop()
         for reg_value in group.values():
@@ -254,14 +280,18 @@ def add_group_membership(reg: Registry, record: Record):
 
 
 def print_key(reg: Registry, key: str):
-    keys =  reg.glob_keys(key)
+    keys, errors = reg.glob_keys(key)
+    for error in errors:
+        logger.warning("%s", error)
     for reg_key in keys:
 
         print(reg_key.to_record().to_string())
 
 
 def get_data(reg: Registry,path:str, name:str) -> Any | None:
-    keys = reg.glob_keys(path)
+    keys, errors = reg.glob_keys(path)
+    for error in errors:
+        logger.warning("%s", error)
     if len(keys) > 0:
         reg_key = keys.pop()
         value = reg_key.value(name)

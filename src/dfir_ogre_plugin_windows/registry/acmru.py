@@ -44,9 +44,10 @@ class RegAcMru(OgrePlugin):
 
         with Output(run_config, plugin_config, metadata, None) as output:
             try:
-                keys = reg.glob_keys(
+                keys, errors = reg.glob_keys(
                     "\\HKCU\\Software\\Microsoft\\Search Assistant\\ACMru\\*"
                 )
+                report.add_errors(errors)
                 for key in keys:
                     self.parse_key(key, output, report)
             except Exception as e:

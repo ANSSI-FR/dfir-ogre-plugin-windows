@@ -50,9 +50,10 @@ class RegRecentApp(OgrePlugin):
             metadata,
         ) as output:
             try:
-                keys = reg.glob_keys(
+                keys, errors = reg.glob_keys(
                     "\\HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Search\\RecentApps\\*"
                 )
+                report.add_errors(errors)
                 for key in keys:
                     self.parse_key(key, output, report)
             except Exception as e:
@@ -64,11 +65,14 @@ class RegRecentApp(OgrePlugin):
 
     def parse_key(self, key: RegKey, output: Output, report: RunReport):
         try:
+            items = []
             try:
                 recent_items = key.sub_key("RecentItems")
-                items = list(recent_items.sub_keys()) if recent_items else []
-            except Exception:
-                items = []
+                if recent_items:
+                    items, errors = recent_items.sub_keys()
+                    report.add_errors(errors)
+            except Exception as error:
+                report.add_error(f"{key.path}: {error}")
 
             if items:
                 for item in items:

@@ -70,10 +70,11 @@ class RegExplorerSearchHistory(OgrePlugin):
 
         with Output(run_config, plugin_config, metadata) as output:
             try:
-                keys = registry.glob_keys(
+                keys, errors = registry.glob_keys(
                     r"\HKCU\Software\Microsoft\Windows\CurrentVersion"
                     r"\Explorer\WordWheelQuery"
                 )
+                report.add_errors(errors)
                 for key in keys:
                     self.parse_key(key, output, report)
             except Exception as error:

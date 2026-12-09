@@ -47,7 +47,9 @@ class RegAppCompatCache(OgrePlugin):
     def cache_keys(self, reg: Registry, report: RunReport) -> Iterator[RegKey]:
         for pattern in CACHE_KEY_PATTERNS:
             try:
-                yield from reg.glob_keys(pattern)
+                keys, errors = reg.glob_keys(pattern)
+                report.add_errors(errors)
+                yield from keys
             except Exception as exception:
                 self.add_diagnostic(report, pattern, str(exception))
 

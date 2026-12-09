@@ -61,7 +61,8 @@ class RegSnapExclude(OgrePlugin):
 
     def parse_path(self, reg: Registry, path: str, output: Output, report: RunReport):
         try:
-            keys = reg.glob_keys(path)
+            keys, errors = reg.glob_keys(path)
+            report.add_errors(errors)
             for key in keys:
                 self.parse_key(key, output, report)
         except Exception as e:
