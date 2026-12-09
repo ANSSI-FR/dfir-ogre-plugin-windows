@@ -60,12 +60,57 @@ _HEADER_FIELDS = {
         "Page File: Max Size": "virtual_memory_max_size",
         "Page File: Available": "virtual_memory_available",
         "Page File: In Use": "virtual_memory_in_use",
+        "Virtualization-based security": "virtualization_based_security",
     }.items()
 }
 
+# French Vista and Windows 7 exports use the canonical order without Hyper-V.
+_FRENCH_COLUMNS = (
+    "nom de l'hôte",
+    "nom du système d'exploitation",
+    "version du système",
+    "fabricant du système d'exploitation",
+    "configuration du système d'exploitation",
+    "type de version du système d'exploitation",
+    "propriétaire enregistré",
+    "organisation enregistrée",
+    "identificateur de produit",
+    "date d'installation originale",
+    "heure de démarrage du système",
+    "fabricant du système",
+    "modèle du système",
+    "type du système",
+    "processeur(s)",
+    "version du bios",
+    "répertoire windows",
+    "répertoire système",
+    "périphérique d'amorçage",
+    "option régionale du système",
+    "paramètres régionaux d'entrée",
+    "fuseau horaire",
+    "mémoire physique totale",
+    "mémoire physique disponible",
+    "mémoire virtuelle : taille maximale",
+    "mémoire virtuelle : disponible",
+    "mémoire virtuelle : en cours d'utilisation",
+    "emplacements des fichiers d'échange",
+    "domaine",
+    "serveur d'ouverture de session",
+    "correctif(s)",
+    "carte(s) réseau",
+)
+_FRENCH_VISTA_COLUMNS = tuple(
+    header.replace("mémoire virtuelle :", "fichier d'échange :")
+    for header in _FRENCH_COLUMNS
+)
+
 
 def _field_names(headers: list[str]) -> list[str]:
-    normalized = [header.strip().casefold() for header in headers]
+    normalized = tuple(
+        header.strip().casefold().replace("\xa0", " ") for header in headers
+    )
+    if normalized in (_FRENCH_COLUMNS, _FRENCH_VISTA_COLUMNS):
+        return list(_COLUMNS.values())[:-1]
     fields = [_HEADER_FIELDS.get(header) for header in normalized]
     if not any(fields) and len(headers) == len(_COLUMNS):
         # The previous parser ignored the header language. Preserve canonical
@@ -104,17 +149,25 @@ class SystemInfo(OgrePlugin):
         line_number = 1
         try:
             with open(input_file, "rb") as stream:
-                prefix = stream.read(4)
+                prefix = stream.read(64)
             encoding = plugin_config.file_encoding
             if prefix.startswith(codecs.BOM_UTF8):
                 encoding = "utf-8-sig"
             elif prefix.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
                 encoding = "utf-16"
+            elif (
+                prefix.decode("cp850")
+                .lstrip('\r\n"')
+                .casefold()
+                .startswith(_FRENCH_COLUMNS[0])
+            ):
+                encoding = "cp850"
             with open(
                 input_file, encoding=encoding, newline=""
             ) as stream:
                 reader = csv.reader(stream, strict=True)
-                headers = next(reader, None)
+                headers = next((row for row in reader if row), None)
+                line_number = max(1, reader.line_num)
                 if headers is None:
                     raise ValueError("missing CSV header")
                 fields = _field_names(headers)

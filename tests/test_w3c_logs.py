@@ -11,7 +11,14 @@ from . import CONF_FOLDER
 
 class TestW3CLogs(TestCase):
     def parse_log(
-        self, parser, descriptor, data_type, payload, params=None, source_timezone=None
+        self,
+        parser,
+        descriptor,
+        data_type,
+        payload,
+        params=None,
+        source_timezone=None,
+        archive_filename=None,
     ):
         with TemporaryDirectory() as work:
             root = Path(work)
@@ -25,6 +32,8 @@ class TestW3CLogs(TestCase):
                 params=params or {},
             )
             metadata = Metadata("test-host")
+            if archive_filename is not None:
+                metadata.archive_filename = archive_filename
             if source_timezone is not None:
                 metadata.source_timezone = source_timezone
             report = parser.parse(
@@ -178,6 +187,47 @@ class TestW3CLogs(TestCase):
             ],
         )
         self.assertEqual(records[2]["event_time_raw"], "2026-01-03 02:03:04")
+
+    def test_firewall_requires_a_fields_schema(self):
+        archive_filename = "network/pfirewall.log_{snapshot}.data"
+        for payload in (
+            b"\x00\xff\x8d\n\x00\x18\x00\x9d\n",
+            b"#Software: Microsoft Windows Firewall\n",
+            b"#Fields: date time Date\n",
+        ):
+            with self.subTest(payload=payload):
+                report, records, events = self.parse_log(
+                    WindowsFirewallLog(),
+                    "windows_firewall_log.xml",
+                    "windows_firewall_event",
+                    payload,
+                    archive_filename=archive_filename,
+                )
+                self.assertEqual(report.num_errors, 1)
+                self.assertIn("no valid #Fields", report.last_error)
+                self.assertIn(archive_filename, report.last_error)
+                self.assertEqual(records, [])
+                self.assertEqual(events, [])
+
+    def test_firewall_keeps_rows_from_valid_sections(self):
+        report, records, _ = self.parse_log(
+            WindowsFirewallLog(),
+            "windows_firewall_log.xml",
+            "windows_firewall_event",
+            b"\x00\xff\n"
+            b"#Fields: date time action\n"
+            b"2026-01-03 12:00:01 ALLOW\n"
+            b"2026-01-03 12:00:02\n"
+            b"#Fields: action date time\n"
+            b"DROP 2026-01-03 12:00:03\n"
+            b"#Fields: date time Date\n",
+        )
+        self.assertEqual(report.num_errors, 1)
+        self.assertIn("3 malformed W3C line(s), first at line 1", report.last_error)
+        self.assertEqual(
+            [(record["line_number"], record["action"]) for record in records],
+            [(3, "ALLOW"), (6, "DROP")],
+        )
 
     def test_malformed_rows_and_headers_do_not_shift_later_columns(self):
         text = (

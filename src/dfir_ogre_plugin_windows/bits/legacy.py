@@ -83,7 +83,7 @@ def iter_legacy_jobs(path: str, on_error: Callable[[str], None]) -> Iterator[Bit
     """Yield jobs inside the framed queue section of one read-only store."""
     with open(path, "rb") as stream:
         if not os.fstat(stream.fileno()).st_size:
-            on_error("invalid legacy BITS file signature")
+            on_error("empty legacy BITS file (missing signature)")
             return
         with mmap.mmap(stream.fileno(), 0, access=mmap.ACCESS_READ) as data:
             yield from _read_queue(data, on_error)
@@ -91,9 +91,15 @@ def iter_legacy_jobs(path: str, on_error: Callable[[str], None]) -> Iterator[Bit
 
 def _read_queue(data: mmap.mmap, on_error: Callable[[str], None]) -> Iterator[BitsJob]:
     # Some later files have an eight-byte field before the file marker.
-    header = data.find(_SIGNATURE, 16, 24 + len(_SIGNATURE))
+    prefix = data[: 24 + len(_SIGNATURE)]
+    header = prefix.find(_SIGNATURE, 16)
     if header not in (16, 24):
-        on_error("invalid legacy BITS file signature")
+        detail = (
+            "zero-filled header"
+            if not any(prefix)
+            else "expected file and queue markers at offset 16 or 24"
+        )
+        on_error(f"invalid legacy BITS file signature ({detail})")
         return
     count_offset = header + len(_SIGNATURE)
     if len(data) < count_offset + 4:

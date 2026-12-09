@@ -61,6 +61,8 @@ class TestScheduledTaskFile(TestCase):
                 source.write_bytes(payload)
                 metadata = Metadata("task-host")
                 metadata.original_filename = rf"C:\Windows\Tasks\{name}"
+                if name == "Broken":
+                    metadata.vss = "{23B47844-56D5-48BE-8379-396C8CB4533D}"
                 entries.append(BatchEntry(str(source), config, metadata))
 
             with self.assertLogs(level="ERROR") as errors:
@@ -68,6 +70,7 @@ class TestScheduledTaskFile(TestCase):
                     entries, str(Path(CONF_FOLDER) / "scheduled_task_file.xml")
                 )
             self.assertIn(entries[1].metadata.original_filename, errors.output[0])
+            self.assertIn("{23B47844-56D5-48BE-8379-396C8CB4533D}", errors.output[0])
             self.assertIn(entries[2].metadata.original_filename, errors.output[1])
 
             self.assertEqual(report.num_errors, 2)

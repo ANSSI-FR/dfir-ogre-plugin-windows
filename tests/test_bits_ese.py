@@ -57,6 +57,44 @@ class TestBitsEse(TestCase):
         with self.assertRaisesRegex(ValueError, "[Tt]runcated.*header"):
             ese.read_ese_state(str(database))
 
+    def test_unreadable_long_value_preserves_the_job_id_and_subsequent_rows(self):
+        unreadable_id = UUID("0506aac8-253d-4114-a5da-b76d3459727d")
+        for error, detail in [
+            (None, "referenced long value is unavailable"),
+            (OSError("invalid data definition"), "invalid data definition"),
+        ]:
+            with self.subTest(error=error):
+                database = _synthetic_database(_FILE_ID)
+                table = database.get_table_by_name("Jobs")
+                unreadable = Mock(spec=pyesedb.record)
+                unreadable.get_column_type.return_value = pyesedb.column_types.GUID
+                unreadable.get_value_data.return_value = unreadable_id.bytes_le
+                unreadable.is_long_value.return_value = True
+                unreadable.get_value_data_as_long_value.return_value = None
+                unreadable.get_value_data_as_long_value.side_effect = error
+                table.get_number_of_records.return_value = 2
+                table.get_record.side_effect = (
+                    unreadable,
+                    table.get_record.return_value,
+                )
+                errors = []
+
+                with patch.object(pyesedb, "file", return_value=database):
+                    partial, job = ese.iter_ese_jobs(
+                        "qmgr.db", "dirty_shutdown", errors.append
+                    )
+
+                self.assertEqual(partial.job_id, str(unreadable_id))
+                self.assertIsNone(partial.name)
+                self.assertEqual(job.job_id, _JOB_ID)
+                self.assertEqual([file.file_id for file in job.files], [_FILE_ID])
+                self.assertEqual(len(errors), 1)
+                self.assertIn(f"Jobs row {unreadable_id}", errors[0])
+                self.assertIn("dirty_shutdown", errors[0])
+                self.assertIn("Blob", errors[0])
+                self.assertIn(detail, errors[0])
+                self.assertNotIn("recovery_required", errors[0])
+
     def test_truncated_job_timestamps_preserve_file_reference(self):
         database = _synthetic_database(_FILE_ID, lambda: _job_blob()[:-1])
         errors, orphans = [], []

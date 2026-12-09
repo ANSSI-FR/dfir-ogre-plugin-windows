@@ -137,6 +137,70 @@ class TestSystemInfo(TestCase):
         self.assertEqual(records[0]["system_boot_time"], "23/03/2025, 19:13:36")
         self.assertFalse(records[0].get("system_up_time"))
 
+    def test_windows_11_24h2_virtualization_based_security(self):
+        headers = HEADERS[:-1] + ["Virtualization-based security", HEADERS[-1]]
+        row = self.fixture_row()
+        row.insert(-1, "Status: Running")
+        self.write_csv(headers, [row])
+
+        report, records = self.parse()
+
+        self.assertIsNone(report.last_error)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["virtualization_based_security"], "Status: Running")
+        self.assertEqual(records[0]["hyper_v_requirements"], row[-1])
+
+    def test_windows_xp_blank_line_before_header(self):
+        headers = HEADERS[:-1]
+        headers[10] = "System Up Time"
+        row = self.fixture_row()[:-1]
+        row[10] = "0 Days, 1 Hour, 12 Minutes, 45 Seconds"
+        self.write_csv(headers, [row])
+        self.input_file.write_bytes(b"\r\n" + self.input_file.read_bytes())
+
+        report, records = self.parse()
+
+        self.assertIsNone(report.last_error)
+        self.assertEqual(len(records), 1)
+        self.assertEqual(records[0]["system_up_time"], row[10])
+        self.assertFalse(records[0].get("system_boot_time"))
+
+    def test_french_vista_and_windows_7_oem_headers(self):
+        headers = [
+            "Nom de l'hôte", "Nom du système d'exploitation", "Version du système",
+            "Fabricant du système d'exploitation", "Configuration du système d'exploitation",
+            "Type de version du système d'exploitation", "Propriétaire enregistré",
+            "Organisation enregistrée", "Identificateur de produit", "Date d'installation originale",
+            "Heure de démarrage du système", "Fabricant du système", "Modèle du système",
+            "Type du système", "Processeur(s)", "Version du BIOS", "Répertoire Windows",
+            "Répertoire système", "Périphérique d'amorçage", "Option régionale du système",
+            "Paramètres régionaux d'entrée", "Fuseau horaire", "Mémoire physique totale",
+            "Mémoire physique disponible", "", "", "", "Emplacements des fichiers d'échange",
+            "Domaine", "Serveur d'ouverture de session", "Correctif(s)", "Carte(s) réseau",
+        ]
+        row = self.fixture_row()[:-1]
+        row[1] = "Édition intégrale"
+
+        for memory_label in ("Fichier d'échange", "Mémoire virtuelle"):
+            with self.subTest(memory_label=memory_label):
+                headers[24:27] = [
+                    f"{memory_label}\xa0: {field}"
+                    for field in ("taille maximale", "disponible", "en cours d'utilisation")
+                ]
+                with self.input_file.open("w", encoding="cp850", newline="") as stream:
+                    writer = csv.writer(stream, quoting=csv.QUOTE_ALL)
+                    writer.writerow(headers)
+                    writer.writerow(row)
+
+                report, records = self.parse()
+
+                self.assertIsNone(report.last_error)
+                self.assertEqual(len(records), 1)
+                self.assertEqual(records[0]["os_name"], row[1])
+                self.assertEqual(records[0]["system_boot_time"], row[10])
+                self.assertEqual(records[0]["virtual_memory_max_size"], row[24])
+                self.assertEqual(records[0]["network_cards"], row[31])
+
     def test_optional_empty_columns_do_not_shift_values(self):
         row = self.fixture_row()
         row[7] = row[10] = row[32] = ""

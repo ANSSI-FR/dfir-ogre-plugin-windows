@@ -1,6 +1,7 @@
 """Publish jobs and file transfers from offline BITS queue stores."""
 
 import logging
+from collections.abc import Callable
 from pathlib import PureWindowsPath
 
 from dfir_ogre_common import (
@@ -57,14 +58,21 @@ class BitsQueue(OgrePlugin):
     ) -> RunReport:
         config = PluginConfiguration.load(plugin_file)
         report = RunReport()
+        source = metadata.archive_filename or metadata.original_filename or input_file
+
+        def on_error(message: str) -> None:
+            report.add_error(f"{source}: {message}")
+
         with (
             Output(run_config, config, metadata, "bits_job") as job_output,
             Output(run_config, config, metadata, "bits_file") as file_output,
         ):
             try:
-                self._read_store(input_file, metadata, report, job_output, file_output)
+                self._read_store(
+                    input_file, metadata, on_error, job_output, file_output
+                )
             except Exception as error:
-                report.add_error(str(error))
+                on_error(str(error))
             report.add_output_report(job_output.get_report())
             report.add_output_report(file_output.get_report())
         return report
@@ -73,7 +81,7 @@ class BitsQueue(OgrePlugin):
     def _read_store(
         input_file: str,
         metadata: Metadata,
-        report: RunReport,
+        on_error: Callable[[str], None],
         job_output: Output,
         file_output: Output,
     ) -> None:
@@ -91,14 +99,14 @@ class BitsQueue(OgrePlugin):
             jobs = iter_ese_jobs(
                 input_file,
                 state,
-                report.add_error,
+                on_error,
                 on_orphan_file=lambda entry: file_output.write(
                     _file_record(entry, {**source, "evidence_state": "active"})
                 ),
             )
         else:
             source = {"store_format": "legacy"}
-            jobs = iter_legacy_jobs(input_file, report.add_error)
+            jobs = iter_legacy_jobs(input_file, on_error)
 
         for job in jobs:
             origin = {**source, "evidence_state": job.evidence_state}

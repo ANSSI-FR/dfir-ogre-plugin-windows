@@ -172,6 +172,11 @@ Each row summarizes a host from Windows systeminfo output, including hostname, O
         description="Network card(s) information"
       />
       <field
+        input="virtualization_based_security"
+        parser="String"
+        description="Virtualization-based security status and features"
+      />
+      <field
         input="hyper_v_requirements"
         parser="String"
         description="Hyper‑V requirement information"
