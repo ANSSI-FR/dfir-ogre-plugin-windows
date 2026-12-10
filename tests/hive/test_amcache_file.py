@@ -1,5 +1,7 @@
 import json
 import os
+from pathlib import Path
+from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from dfir_ogre_common import Metadata, OutputConfiguration, RunConfiguration
@@ -13,6 +15,38 @@ os.makedirs(TEMP_FOLDER, exist_ok=True)
 
 
 class AmCacheFile(TestCase):
+    def test_v8_keeps_other_volumes_when_a_child_index_is_unreadable(self):
+        fixture = Path(DATA_FOLDER, "hive", "amcache_v8.hve")
+        hive = bytearray(fixture.read_bytes())
+        # Clear the cell size of the first File volume's subkey index.
+        index_cell = 0x2C020
+        self.assertEqual(hive[index_cell + 4 : index_cell + 6], b"lf")
+        hive[index_cell : index_cell + 4] = bytes(4)
+
+        with TemporaryDirectory() as directory:
+            input_file = Path(directory, "Amcache.hve")
+            input_file.write_bytes(hive)
+            run_config = RunConfiguration([OutputConfiguration("amcache", directory)])
+            report = RegAmCacheFile().parse(
+                str(input_file),
+                os.path.join(CONF_FOLDER, "amcache_files.xml"),
+                run_config,
+                Metadata("test"),
+            )
+            filename = report.output_reports[0].file_reports[0].file_name
+            with open(filename, encoding="utf-8") as output:
+                key_paths = [json.loads(line)["key_path"] for line in output]
+
+        self.assertCountEqual(
+            key_paths,
+            [
+                r"AmCache\Root\File\b528e02e-0e73-11e9-af9b-806e6f6e6963\01fa",
+                r"AmCache\Root\File\b528e02e-0e73-11e9-af9b-806e6f6e6963\0254",
+            ],
+        )
+        self.assertEqual(report.num_errors, 1)
+        self.assertIn("b528e029-0e73-11e9-af9b-806e6f6e6963", report.last_error or "")
+
     # python -m unittest tests.hive.test_amcache_file.AmCacheFile.test_v8 -v
     def test_v8(self):
         plugin_file = os.path.join(CONF_FOLDER, "amcache_files.xml")

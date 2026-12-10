@@ -66,14 +66,19 @@ class RegAmCacheFile(OgrePlugin):
         for path in paths:
             try:
                 keys, errors = reg.glob_keys(path)
-                report.add_errors(errors)
-                for key in keys:
+            except Exception as error:
+                report.add_error(f"{path}: {error}")
+                continue
+            report.add_errors(errors)
+            for key in keys:
+                try:
                     subkeys, errors = key.sub_keys()
-                    report.add_errors(errors)
-                    for sub_key in subkeys:
-                        self.parse_key(key.name, sub_key, output, report)
-            except Exception as e:
-                report.add_error(f"{e}")
+                except Exception as error:
+                    report.add_error(f"{key.path}: {error}")
+                    continue
+                report.add_errors(errors)
+                for sub_key in subkeys:
+                    self.parse_key(key.name, sub_key, output, report)
 
     def parse_key(
         self, parent_name: str, key: RegKey, output: Output, report: RunReport
